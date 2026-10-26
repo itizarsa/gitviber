@@ -1,15 +1,14 @@
 //! A new version installed over the running app (`brew upgrade`) opens in its place: the app
-//! notices its bundle now holds another version, quits as ⌘Q does (saving its terminals, asking
-//! while a command runs), and leaves a helper that opens the new one once this process is gone.
+//! notices its bundle now holds another version (watching its folder, not polling), quits as ⌘Q
+//! does (saving its terminals, asking while a command runs), and leaves a helper that opens the
+//! new one once this process is gone.
 //! Homebrew can't do it itself: cask install steps run sandboxed, with no Apple Events or `open`.
 
+use notify::{RecursiveMode, Watcher};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 use tauri::AppHandle;
-
-/// How often the bundle is looked at: cheap (one small file), and an upgrade takes longer anyway.
-const EVERY: Duration = Duration::from_secs(5);
 
 /// Set once the quit for a new version has begun: the exit then opens the new one.
 static PENDING: AtomicBool = AtomicBool::new(false);
@@ -44,10 +43,27 @@ pub fn watch(app: AppHandle) {
     let Some(plist) = info_plist() else {
         return;
     };
+    // The folder holding the bundle, not the bundle: an upgrade removes the old one and moves the
+    // new one in, and nothing is read until something there changes.
+    let Some(folder) = plist.ancestors().nth(3).map(Path::to_path_buf) else {
+        return;
+    };
+    let (tx, rx) = std::sync::mpsc::channel();
+    let Ok(mut watcher) = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        if res.is_ok() {
+            let _ = tx.send(());
+        }
+    }) else {
+        return;
+    };
+    if watcher.watch(&folder, RecursiveMode::NonRecursive).is_err() {
+        return;
+    }
     std::thread::spawn(move || {
+        // Held here: the watcher stops when it's dropped.
+        let _watcher = watcher;
         let mut asked: Option<String> = None;
-        loop {
-            std::thread::sleep(EVERY);
+        while rx.recv().is_ok() {
             let Some(version) = installed_other(&plist) else {
                 continue;
             };
