@@ -6,6 +6,12 @@ on GitHub are its section below.
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-10-27
+
+### Fixed
+
+- **Reopens after `brew upgrade` again.** Homebrew 7 replaces the app's contents in place instead of the whole app, which GitViber didn't notice; it now watches the app too.
+
 ## [0.3.8] - 2026-10-26
 
 ### Changed
