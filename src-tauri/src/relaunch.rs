@@ -1,5 +1,5 @@
 //! A new version installed over the running app (`brew upgrade`) opens in its place: the app
-//! notices its bundle now holds another version (watching its folder, not polling), quits as ⌘Q
+//! notices its bundle now holds another version (watching its bundle, not polling), quits as ⌘Q
 //! does (saving its terminals, asking while a command runs), and leaves a helper that opens the
 //! new one once this process is gone.
 //! Homebrew can't do it itself: cask install steps run sandboxed, with no Apple Events or `open`.
@@ -43,9 +43,13 @@ pub fn watch(app: AppHandle) {
     let Some(plist) = info_plist() else {
         return;
     };
-    // The folder holding the bundle, not the bundle: an upgrade removes the old one and moves the
-    // new one in, and nothing is read until something there changes.
-    let Some(folder) = plist.ancestors().nth(3).map(Path::to_path_buf) else {
+    // The bundle and the folder holding it: Homebrew 7 keeps the bundle and swaps its Contents (a
+    // change in the bundle), a fresh install replaces the bundle (a change in the folder). Nothing
+    // is read until something there changes.
+    let Some(bundle) = plist.ancestors().nth(2).map(Path::to_path_buf) else {
+        return;
+    };
+    let Some(folder) = bundle.parent().map(Path::to_path_buf) else {
         return;
     };
     let (tx, rx) = std::sync::mpsc::channel();
@@ -56,7 +60,11 @@ pub fn watch(app: AppHandle) {
     }) else {
         return;
     };
-    if watcher.watch(&folder, RecursiveMode::NonRecursive).is_err() {
+    let watching = [&bundle, &folder]
+        .into_iter()
+        .filter(|path| watcher.watch(path, RecursiveMode::NonRecursive).is_ok())
+        .count();
+    if watching == 0 {
         return;
     }
     std::thread::spawn(move || {
