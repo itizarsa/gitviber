@@ -1,7 +1,7 @@
 //! Debug builds only: runs JavaScript sent to 127.0.0.1 in the main webview and answers with its
 //! result, so a script (or an agent) can read the DOM and click by selector instead of driving the
 //! window through screenshots. macOS has no WebDriver for WKWebView. The port is the dev server's
-//! plus 100 (1520 by default); .claude/skills/drive-gitviber/ui.sh `js` is the client.
+//! plus 100 (1520 by default); the drive-gitviber skill's ui.sh `js` (in itizarsa/home) is the client.
 //!
 //! A connection sends a function body (`return document.title`, awaits allowed) and closes its
 //! write side; the reply is `{"ok":true,"value":…}` or `{"ok":false,"error":"…"}`.
