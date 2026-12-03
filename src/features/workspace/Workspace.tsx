@@ -17,7 +17,6 @@ import { codeWantsFocus, focusedPanel, focusList, focusPanel, type Panel, PANELS
 import { usePanelSizes } from "@/lib/ui/usePanelSizes";
 import { loadWorkspace, saveWorkspace } from "@/lib/repo/session";
 import { DEFAULT_FONT_SIZE, updateSettings, useSettings } from "@/lib/settings";
-import { goGroup, stepGroup, unmaximize, useTerminalsMaximized, useTerminalsOpen, useTerminalTabCount } from "@/lib/terminal/terminals";
 import { useRepo } from "@/lib/repo/useRepo";
 import type { OpenedRepo } from "@/lib/api";
 import { reviewBase, shortRef } from "@/lib/git/refs";
@@ -36,32 +35,25 @@ import { type HistorySearch, NO_SEARCH, SearchableHistory } from "@/features/his
 import { selectedText } from "@/features/viewer/activeEditor";
 import { StatusBar } from "./StatusBar";
 import { useTabs } from "./useTabs";
-import { useViewed } from "./useViewed";
 import { ListTabButton, PanelHeader } from "./PanelHeader";
 import { RepoRail } from "./RepoRail";
 import { headerWidth } from "./headerWidth";
 import { SearchView } from "@/features/explorer/SearchView";
-import { TerminalPanel, useTerminalSetup } from "@/features/terminal/TerminalPanel";
-import { TerminalRestoreOffer } from "@/features/terminal/TerminalFind";
 import { TopBar } from "@/features/topbar/TopBar";
 import { Viewer } from "@/features/viewer/Viewer";
 import { prefetchSelection, resetPairCache } from "@/features/viewer/diffPairs";
 import { stackedView } from "@/features/viewer/StackedFiles";
 import { openEdits } from "@/lib/editor/edits";
 import { openNotes, useNoteCheck } from "@/lib/review/noteStore";
-import { copyNotes, pendingNotes, sendNotes } from "@/features/review/ReviewNotes";
+import { copyNotes, pendingNotes } from "@/features/review/ReviewNotes";
 
 // The sidebar's views, in its tab order. Changes and History are the git panel; Explorer and Search the explorer.
 const VIEWS = ["explorer", "search", "changes", "history"] as const;
 type View = (typeof VIEWS)[number];
 const panelOf = (v: View): Panel => (v === "changes" || v === "history" ? "git" : "explorer");
-// The sidebar and the terminal: their sizes until the user sets them, and their bounds.
+// The sidebar: its size until the user sets it, and its bounds.
 const SIDES = { side: { base: 340, min: 260, max: "45", collapsible: true } };
 const VIEWER_MIN = 360;
-const BOTTOM = { terminal: { base: "35", min: 100 } };
-const EDITOR_MIN = 120;
-// Up to 0.1.10 the layouts were kept as shares of the window, under these.
-const OLD_BOTTOM = ["react-resizable-panels:gitviber-viewer-v1:editor:terminal", "react-resizable-panels:gitviber-viewer-v1:editor"];
 
 interface Props {
   root: string;
@@ -127,27 +119,11 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
   const { tabs, activeKey, setActiveKey, open: openTab, update, closeTabs, close, closeAround, reopen, canReopen, moveTab, goTab, stepTab, pin, onPathMoved } = useTabs(saved, status, branchReview.review && branchReview.rows);
   const branchTab = activeKey === selectionKey({ kind: "changes", list: "branch" });
   if (branchTab !== branchOnShow) setBranchOnShow(branchTab);
-  // A file opened while the terminal covers the code view (⌘P, a path clicked in the terminal) comes into view.
-  const open = useCallback(
-    (sel: Selection, pin?: boolean) => {
-      unmaximize();
-      openTab(sel, pin);
-    },
-    [openTab],
-  );
-  const { viewedMap, viewed, setViewed, toggleViewed } = useViewed(saved, status, repo.refresh, branchReview.review);
+  const open = openTab;
   useNoteCheck(repo.revision);
-  useEffect(() => saveWorkspace(root, { tabs, active: activeKey, listTab: view, viewed: [...viewedMap], review }), [root, tabs, activeKey, view, viewedMap, review]);
+  useEffect(() => saveWorkspace(root, { tabs, active: activeKey, listTab: view, review }), [root, tabs, activeKey, view, review]);
   // One sidebar, on the side Settings → Appearance puts it; it collapses to give code the room.
   const sidebars = usePanelSizes("gitviber-side-v1", "horizontal", SIDES, { flexMin: VIEWER_MIN });
-  const bottom = usePanelSizes("gitviber-bottom-v1", "vertical", BOTTOM, { flexMin: EDITOR_MIN, legacy: OLD_BOTTOM });
-  useTerminalSetup(root);
-  // Where a terminal can start besides this repo's worktrees, without switching the window there.
-  const projects = recent.filter((p) => p !== main);
-  const terminalOpen = useTerminalsOpen();
-  const terminalMaximized = useTerminalsMaximized();
-  // goGroup and stepGroup are read as this renders: a tab opened since was out of ⌘1–⌘9's reach.
-  useTerminalTabCount();
   const fileTree = useRef<FileTreeHandle>(null);
   const findKey = useShortcut("editor.find");
   // `searchAsk` brings Search's box up.
@@ -177,7 +153,7 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
     setSearchAsk((a) => ({ id: a.id + 1, seed }));
   };
   const cycle = (dir: 1 | -1) => {
-    const open = PANELS.filter((p) => (p === "git" || p === "explorer" ? sidebarOpen && panelOf(view) === p : p === "terminal" ? terminalOpen : true));
+    const open = PANELS.filter((p) => (p === "git" || p === "explorer" ? sidebarOpen && panelOf(view) === p : true));
     const at = open.indexOf(focusedPanel() as Panel);
     focusPanel(open[at < 0 ? (dir > 0 ? 0 : open.length - 1) : (at + dir + open.length) % open.length]);
   };
@@ -192,7 +168,7 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
     setView("history");
     sidebars.expand("side");
   }, []);
-  // A commit's own page in History, with `path` open in it when it names one (blame, the terminal).
+  // A commit's own page in History, with `path` open in it when it names one (blame).
   const showCommit = useCallback((sha: string, path = "") => showInHistory({ query: sha, scope: null, reveal: { sha, path, id: ++reveals.current } }), [showInHistory]);
   const showHistory = useCallback((path: string, file: boolean) => showInHistory({ ...NO_SEARCH, scope: { path, file } }), [showInHistory]);
   const sideHeader = useRef<HTMLDivElement>(null);
@@ -254,17 +230,6 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
     setView("changes");
   };
 
-  // With focus in the terminal (a pane, its tabs, its find), the tab keys pick its tabs, as in iTerm2.
-  // Where focus is now, not the panel it was last in, which may be hidden since. When that side has
-  // no such tab, the key goes on (⌘→ to the code view's text).
-  const orTerminal = (code: (() => void) | undefined, terminal: (() => void) | undefined) =>
-    code || terminal
-      ? () => {
-          const run = document.activeElement?.closest('[data-panel="terminal"]') ? terminal : code;
-          return run ? run() : false;
-        }
-      : undefined;
-
   const active = tabs.find((t) => t.key === activeKey) ?? null;
   // From the palette, as quick open: the code view takes the keys, and the stacked view them as it opens.
   const openAll = (all: Selection | ChangeList) => {
@@ -300,13 +265,6 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
     "review.openAllStaged": status?.staged.length ? () => openAll("staged") : undefined,
     "review.openAllBranch": reviewing && branchReview.rows.length ? () => openAll("branch") : undefined,
     "review.copyNotes": () => copyNotes(pendingNotes()),
-    "review.sendNotes": () => sendNotes(pendingNotes()),
-    "review.toggleViewed": () => {
-      const t = tabs.find((x) => x.key === activeKey);
-      if (t?.sel.kind === "changes" || t?.sel.kind === "guide") return stackedView()?.toggleViewed();
-      // On a staged file this would unstage it; too much for a stray single key.
-      if (t && t.sel.kind !== "staged") toggleViewed(t.sel);
-    },
     "diff.toggleSplit": () => updateSettings({ sideBySide: !s.sideBySide }),
     "diff.toggleCollapse": () => updateSettings({ hideUnchanged: !s.hideUnchanged }),
     "diff.toggleWhitespace": () => updateSettings({ ignoreWhitespace: !s.ignoreWhitespace }),
@@ -339,30 +297,28 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
     "tab.closeLeft": closeAround("left"),
     "tab.closeRight": closeAround("right"),
     "tab.closeAll": closeAround("all"),
-    "tab.goto1": orTerminal(goTab(0), goGroup(0)),
-    "tab.goto2": orTerminal(goTab(1), goGroup(1)),
-    "tab.goto3": orTerminal(goTab(2), goGroup(2)),
-    "tab.goto4": orTerminal(goTab(3), goGroup(3)),
-    "tab.goto5": orTerminal(goTab(4), goGroup(4)),
-    "tab.goto6": orTerminal(goTab(5), goGroup(5)),
-    "tab.goto7": orTerminal(goTab(6), goGroup(6)),
-    "tab.goto8": orTerminal(goTab(7), goGroup(7)),
-    "tab.last": orTerminal(goTab(tabs.length - 1), goGroup(-1)),
-    "tab.next": orTerminal(stepTab(1), stepGroup(1)),
-    "tab.prev": orTerminal(stepTab(-1), stepGroup(-1)),
+    "tab.goto1": goTab(0),
+    "tab.goto2": goTab(1),
+    "tab.goto3": goTab(2),
+    "tab.goto4": goTab(3),
+    "tab.goto5": goTab(4),
+    "tab.goto6": goTab(5),
+    "tab.goto7": goTab(6),
+    "tab.goto8": goTab(7),
+    "tab.last": goTab(tabs.length - 1),
+    "tab.next": stepTab(1),
+    "tab.prev": stepTab(-1),
     "file.reveal": () => revealInFinder(active?.sel),
     "file.revealInExplorer": active && onDisk(active.sel) ? () => revealInExplorer(selectionPath(active.sel)) : undefined,
     "repo.refresh": () => repo.refresh(),
     "workbench.quickOpen": () => showQuickOpen(),
     "workbench.openChange": uncommitted.length ? () => showQuickOpen("changes") : undefined,
-    "terminal.newInProject": projects.length ? () => showQuickOpen("projects") : undefined,
   });
 
   // Quick open's picks take the code view along, where a new tab then takes focus (MonacoView).
   useQuickOpenSource({
     root,
     changes: uncommitted,
-    projects,
     openFile: (path) => {
       focusPanel("code");
       open({ kind: "file", path }, true);
@@ -387,38 +343,25 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
     // On a tab switch, not on every tab list change.
   }, [activeKey]);
 
-  // ⌘-click in the code view and the terminal opens files here (lib/links/linkHost). After the
+  // ⌘-click in the code view opens files here (lib/links/linkHost). After the
   // effect above: a file waiting for this workspace (`gitviber a.ts:12`) opens as it mounts, and
   // the first run above would drop its line.
   useEffect(() => {
     setLinkHost({
       root,
-      worktrees: repo.worktrees.map((w) => w.path),
-      revision: repo.revision,
       open: (path, focus) => {
         open({ kind: "file", path }, true);
         if (focus) focusPanel("code");
       },
-      // A file opened from the terminal is picked in the explorer too; a closed explorer stays closed.
-      reveal: (path, show) => {
-        if (show) revealInExplorer(path);
-        else if (!sidebars.isCollapsed("side")) fileTree.current?.reveal(path, false);
-      },
-      showCommit,
     });
-  }, [root, repo.worktrees, repo.revision, open, revealInExplorer, showCommit]);
+  }, [root, open]);
   useEffect(() => () => setLinkHost(null), []);
 
   const changeCount = uncommitted.length;
 
   return (
     <div className="flex h-full flex-col">
-      <TopBar
-        repo={repo}
-        root={root}
-        main={main}
-        onOpenRepo={onOpenRepo}
-      />
+      <TopBar repo={repo} onOpenRepo={onOpenRepo} />
       <div className={cn("relative flex min-h-0 flex-1", s.sidebarSide === "right" && "flex-row-reverse")}>
         <RepoRail
           repo={repo}
@@ -501,15 +444,13 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
                         activeKey={activeKey}
                         onOpen={open}
                         onHover={prefetch}
-                        viewed={viewed}
-                        setViewed={setViewed}
                         onBase={setReview}
                         onClose={() => setReview(null)}
                       />
                     )}
                     {seenTabs.has("changes") && status && (
                       <KeptPanel shown={view === "changes" && review === null}>
-                        <ChangesPanel status={status} activeKey={activeKey} onOpen={open} onHover={prefetch} refresh={() => repo.refresh(false)} viewed={viewed} setViewed={setViewed} onRevealInExplorer={revealInExplorer} onShowHistory={(path) => showHistory(path, true)} mtimes={mtimes} />
+                        <ChangesPanel status={status} activeKey={activeKey} onOpen={open} onHover={prefetch} onRevealInExplorer={revealInExplorer} onShowHistory={(path) => showHistory(path, true)} mtimes={mtimes} />
                       </KeptPanel>
                     )}
                     {seenTabs.has("history") && (
@@ -527,12 +468,9 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
                           remotes={remoteNames}
                           hasMore={repo.hasMore}
                           loadMore={repo.loadMore}
-                          refresh={() => repo.refresh()}
                           activeKey={activeKey}
                           onOpen={open}
                           onHover={prefetch}
-                          worktrees={repo.worktrees}
-                          onOpenRepo={onOpenRepo}
                         />
                       </KeptPanel>
                     )}
@@ -570,67 +508,43 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
             </ResizablePanel>,
             <ResizableHandle key="handle" className="bg-border" disableDoubleClick onDoubleClick={fit} />,
             <ResizablePanel key="viewer" id="viewer" {...sidebars.flex}>
-              {/* Positioned, so the maximized terminal fills this column only: the rail and sidebar stay. */}
-              <div className="relative h-full">
-              <ResizablePanelGroup {...bottom.group} disabled={terminalMaximized}>
-                <ResizablePanel id="editor" {...bottom.flex}>
-                  {/* Esc from the view itself (a PR, an image) or the code, when Monaco had no use for it. */}
-                  <div
-                    data-panel="code"
-                    tabIndex={-1}
-                    onKeyDown={(e) => {
-                      const target = e.target as HTMLElement;
-                      if (e.key === "Escape" && (target === e.currentTarget || target.matches(".monaco-editor textarea.inputarea, [data-code-scroll]"))) focusList();
-                    }}
-                    className="group/panel relative h-full outline-none"
-                  >
-                    <FocusLine />
-                    <Viewer
-                      root={root}
-                      tabs={tabs}
-                      active={active}
-                      status={shownStatus}
-                      branchRows={branchReview.review && branchReview.rows}
-                      branches={repo.branches}
-                      revision={repo.revision}
-                      viewed={viewed}
-                      toggleViewed={toggleViewed}
-                      onActivate={setActiveKey}
-                      onClose={close}
-                      onCloseTabs={closeTabs}
-                      refresh={repo.refresh}
-                      onPin={pin}
-                      onMoveTab={moveTab}
-                      onOpen={(sel, pin = true) => open(sel, pin)}
-                      onUpdate={update}
-                      onShowHistory={(path) => showHistory(path, true)}
-                      onRevealInExplorer={revealInExplorer}
-                      onShowCommit={showCommit}
-                    />
-                  </div>
-                </ResizablePanel>
-                {/* Rendered only while open, so the viewer keeps its state when the panel toggles. */}
-                {terminalOpen && (
-                  <>
-                    <ResizableHandle className="bg-border" disableDoubleClick onDoubleClick={() => bottom.resize("terminal", BOTTOM.terminal.base)} />
-                    <ResizablePanel id="terminal" {...bottom.panel("terminal")}>
-                      {/* Maximized, it covers the code view, which stays mounted beneath: nothing reloads on the way back. */}
-                      <div data-panel="terminal" className={cn("group/panel h-full", terminalMaximized ? "absolute inset-0 z-40" : "relative")}>
-                        <FocusLine />
-                        <TerminalPanel root={root} worktrees={repo.worktrees} projects={projects} />
-                      </div>
-                    </ResizablePanel>
-                  </>
-                )}
-              </ResizablePanelGroup>
+              {/* Esc from the view itself (a PR, an image) or the code, when Monaco had no use for it. */}
+              <div
+                data-panel="code"
+                tabIndex={-1}
+                onKeyDown={(e) => {
+                  const target = e.target as HTMLElement;
+                  if (e.key === "Escape" && (target === e.currentTarget || target.matches(".monaco-editor textarea.inputarea, [data-code-scroll]"))) focusList();
+                }}
+                className="group/panel relative h-full outline-none"
+              >
+                <FocusLine />
+                <Viewer
+                  root={root}
+                  tabs={tabs}
+                  active={active}
+                  status={shownStatus}
+                  branchRows={branchReview.review && branchReview.rows}
+                  branches={repo.branches}
+                  revision={repo.revision}
+                  onActivate={setActiveKey}
+                  onClose={close}
+                  onCloseTabs={closeTabs}
+                  onPin={pin}
+                  onMoveTab={moveTab}
+                  onOpen={(sel, pin = true) => open(sel, pin)}
+                  onUpdate={update}
+                  onShowHistory={(path) => showHistory(path, true)}
+                  onRevealInExplorer={revealInExplorer}
+                  onShowCommit={showCommit}
+                />
               </div>
             </ResizablePanel>,
           ][s.sidebarSide === "left" ? "slice" : "reverse"]()}
         </ResizablePanelGroup>
         </div>
       </div>
-      <StatusBar repo={repo} reviewed={uncommitted.filter(viewed).length} active={active?.sel} />
-      <TerminalRestoreOffer />
+      <StatusBar repo={repo} active={active?.sel} />
     </div>
   );
 }

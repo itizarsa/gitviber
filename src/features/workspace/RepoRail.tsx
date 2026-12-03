@@ -1,4 +1,4 @@
-import { Copy, FolderOpen, FolderSearch, PanelLeft, PanelLeftDashed, PanelRight, PanelRightDashed, Plus, Settings2, SquareTerminal, X } from "lucide-react";
+import { Copy, FolderOpen, FolderSearch, PanelLeft, PanelLeftDashed, PanelRight, PanelRightDashed, Plus, Settings2, X } from "lucide-react";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Tip } from "@/components/ui/tooltip";
 import { useAsyncValue } from "@/hooks/useAsyncValue";
@@ -9,7 +9,6 @@ import { useShortcut } from "@/lib/commands/keybindings";
 import { folderName } from "@/lib/path";
 import { REVEAL_LABEL } from "@/lib/platform";
 import type { RepoData } from "@/lib/repo/useRepo";
-import { openTerminal, togglePanel, useTerminalsOpen } from "@/lib/terminal/terminals";
 import { cn } from "@/lib/utils";
 import { tileInitials, tileStyle } from "@/lib/ui/projectTile";
 import { changeTotals } from "@/features/changes/changeList";
@@ -79,9 +78,6 @@ export function RepoRail({ repo, root, main, recent, side, sidebarOpen, onToggle
                   <ContextMenuItem disabled={current && root === main} onSelect={() => (missing ? onLocateRepo(p) : void onOpenRepo(p))}>
                     <FolderOpen /> {missing ? "Locate…" : "Open"}
                   </ContextMenuItem>
-                  <ContextMenuItem disabled={missing} onSelect={() => openTerminal(current ? root : p)}>
-                    <SquareTerminal /> New Terminal
-                  </ContextMenuItem>
                   <ContextMenuItem disabled={missing} onSelect={() => revealProject(p)}>
                     <FolderSearch /> {REVEAL_LABEL}
                   </ContextMenuItem>
@@ -103,14 +99,13 @@ export function RepoRail({ repo, root, main, recent, side, sidebarOpen, onToggle
           </button>
         </Tip>
       </div>
-      <RailActions root={root} side={side} sidebarOpen={sidebarOpen} onToggleSidebar={onToggleSidebar} />
+      <RailActions side={side} sidebarOpen={sidebarOpen} onToggleSidebar={onToggleSidebar} />
     </nav>
   );
 }
 
-/** The window's toggles: the sidebar, the terminal and Settings. */
-function RailActions({ root, side, sidebarOpen, onToggleSidebar }: { root: string; side: "left" | "right"; sidebarOpen: boolean; onToggleSidebar: () => void }) {
-  const terminalOpen = useTerminalsOpen();
+/** The window's toggles: the sidebar and Settings. */
+function RailActions({ side, sidebarOpen, onToggleSidebar }: { side: "left" | "right"; sidebarOpen: boolean; onToggleSidebar: () => void }) {
   const tip = side === "left" ? "right" : "left";
   const button = "flex size-8 items-center justify-center rounded-md text-subtle hover:bg-hover hover:text-foreground";
   const Sidebar = side === "left" ? (sidebarOpen ? PanelLeft : PanelLeftDashed) : sidebarOpen ? PanelRight : PanelRightDashed;
@@ -119,11 +114,6 @@ function RailActions({ root, side, sidebarOpen, onToggleSidebar }: { root: strin
       <Tip label={sidebarOpen ? "Hide sidebar" : "Show sidebar"} shortcut={useShortcut("view.toggleSidebar")} side={tip}>
         <button aria-label="Toggle sidebar" onClick={onToggleSidebar} className={cn(button, sidebarOpen && "text-foreground")}>
           <Sidebar className="size-4" />
-        </button>
-      </Tip>
-      <Tip label={terminalOpen ? "Hide terminal" : "Show terminal"} shortcut={useShortcut("terminal.toggle")} side={tip}>
-        <button aria-label="Toggle terminal" onClick={() => togglePanel(root)} className={cn(button, terminalOpen && "text-foreground")}>
-          <SquareTerminal className="size-4" />
         </button>
       </Tip>
       <Tip label="Settings" shortcut={useShortcut("workbench.openSettings")} side={tip}>

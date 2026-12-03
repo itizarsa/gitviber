@@ -145,7 +145,7 @@
    and diff colors. The sidebar and panel steps are derived where a theme has one background.
    Text, accent and status colors are nudged to the same AA floor as above, up to --elevated,
    with muted text kept between the text and subtle; a light theme's chips keep its original
-   bright colors as fills. Terminal ANSI colors: terminal/theme.ts. */
+   bright colors as fills. */
 :root[data-theme="nord"] {
   --sidebar: #272c36;
   --panel: #2b303b;
@@ -526,7 +526,7 @@
    --glass-chrome, a step more opaque. What sits in a part on that same color goes clear rather
    than stacking a second tint; other colors stay solid (the history's hollow dots are --sidebar in
    a panel), but for a panel's color in the code: tabs, file headers and cards tint once more, by
-   --glass-step, to the bars' level. Dialogs, menus and the terminal sit outside the parts, on the
+   --glass-step, to the bars' level. Dialogs and menus sit outside the parts, on the
    solid colors. */
 :root[data-translucency] {
   --glass-sidebar: color-mix(in srgb, var(--sidebar) var(--glass-chrome), transparent);
@@ -606,8 +606,7 @@
 }
 /* Scrollbars: a thin rounded thumb on a clear track, faint until hovered or dragged. WebKit's own
    are hidden everywhere: any ::-webkit-scrollbar rule turns its overlay bar into a classic one that
-   takes layout width, so panels get overlay bars drawn by src/lib/scrollbars.ts instead. The
-   terminal's slider (terminals.ts) uses the same three strengths. */
+   takes layout width, so panels get overlay bars drawn by src/lib/scrollbars.ts instead. */
 :root {
   --scrollbar-thumb: color-mix(in srgb, var(--foreground) 18%, transparent);
   --scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 36%, transparent);
@@ -662,17 +661,6 @@
 }
 .sb-track > .sb-thumb[data-active] {
   background-color: var(--scrollbar-thumb-active);
-}
-
-/* The terminal's slider (xterm colors it from the theme): the same rounded thumb inside its 14px
-   bar. `.vertical` outranks the rule xterm injects, whose `background` shorthand resets the clip. */
-.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider {
-  background-clip: padding-box;
-  border: 5px solid transparent;
-  border-radius: 999px;
-}
-.xterm .xterm-scrollable-element > .scrollbar.vertical > .slider:is(:hover, .active) {
-  border-width: 4px;
 }
 
 /* Image previews: shows transparency instead of blending into the background. */
@@ -1265,21 +1253,7 @@
   z-index: 1;
 }
 
-/* A terminal pane that files are dragged over (lib/terminal/terminals): dropped, their paths paste into it. */
-.gv-drop-target {
-  position: relative;
-}
-.gv-drop-target::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  border: 2px solid var(--primary);
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-  pointer-events: none;
-}
-
-/* Files dragged over the window away from the panes (lib/terminal/pasteInput): they open as `gitviber <path>` opens them. */
+/* Files dragged over the window (lib/app/dropOpen): they open as `gitviber <path>` opens them. */
 body.gv-drop-window::after {
   content: "";
   position: fixed;
@@ -1288,54 +1262,4 @@ body.gv-drop-window::after {
   border: 2px solid var(--primary);
   background: color-mix(in srgb, var(--primary) 4%, transparent);
   pointer-events: none;
-}
-
-/* A command shell integration marked (lib/terminal/commandMarks), beside its prompt in the pane's
-   left padding: xterm's decoration sits on the first cell, so the dot is pulled out of it. */
-.gv-command-mark {
-  position: absolute;
-  left: -8px;
-  top: calc(50% - 2.5px);
-  width: 5px;
-  height: 5px;
-  border-radius: 999px;
-  background: var(--subtle);
-  pointer-events: auto;
-}
-/* A bigger target for its hover (how it ended, how long it took), kept off the cell to its right. */
-.gv-command-mark::before {
-  content: "";
-  position: absolute;
-  inset: -4px 0 -4px -3px;
-}
-.gv-command-mark[data-failed] {
-  background: var(--destructive);
-}
-
-/* Link hints (lib/terminal/hints) over a pane's screen: each link boxed, its label on its first cells. */
-.gv-hints {
-  position: absolute;
-  inset: 0;
-  z-index: 10;
-  pointer-events: none;
-}
-.gv-hint-box {
-  position: absolute;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--primary) 18%, transparent);
-}
-.gv-hint {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  padding: 0 3px;
-  border-radius: 3px;
-  background: var(--primary);
-  color: var(--primary-foreground);
-  font-weight: 700;
-  line-height: 1;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.35);
-}
-.gv-hint > span {
-  opacity: 0.45;
 }

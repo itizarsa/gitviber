@@ -6,7 +6,6 @@ import { useFind } from "@/lib/ui/find";
 import { isTyping, matchesCommand, useShortcut } from "@/lib/commands/keybindings";
 import { authorTerm, isEmptyFilter, parseLogQuery, withAuthor } from "@/lib/git/logQuery";
 import { toast } from "@/lib/app/toast";
-import { BisectBar } from "./BisectBar";
 import { CompareHistory } from "./CompareHistory";
 import { ComparePoints } from "./ComparePoints";
 import type { Points } from "@/lib/repo/compareMark";
@@ -104,7 +103,6 @@ export function SearchableHistory({ search, onSearch, focusRequested, onFocused,
       }}
       className="flex h-full flex-col outline-none"
     >
-      {props.status?.operation?.kind === "bisect" && <BisectBar refresh={props.refresh} />}
       <div className="flex h-8 shrink-0 items-center gap-2 border-b border-border px-2.5">
         {found.pending ? <Loader2 className="size-3.5 shrink-0 animate-spin text-subtle" /> : <Search className="size-3.5 shrink-0 text-subtle" />}
         <input
@@ -173,7 +171,6 @@ export function SearchableHistory({ search, onSearch, focusRequested, onFocused,
               commits={found.commits ?? []}
               hasMore={found.hasMore}
               loadMore={found.loadMore}
-              // Undo and reset act on HEAD, which a list of matches needn't start with.
               headSha={head}
               empty={found.commits ? "No commits match." : "Searching…"}
               graph={false}

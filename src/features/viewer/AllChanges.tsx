@@ -21,8 +21,6 @@ interface Props {
   /** The branch review's files as last loaded; null while there's none. */
   branchRows: BranchChange[] | null;
   revision: number;
-  viewed: (sel: Selection) => boolean;
-  toggleViewed: (sel: Selection) => void;
   onOpen: (s: Selection) => void;
 }
 
@@ -36,14 +34,14 @@ function filesOf(changes: ChangesSelection, status: RepoStatus | null, branchRow
   return list === "staged" ? status.staged.map((file) => ({ kind: "staged", file })) : status.unstaged.filter((f) => !f.nested).map((file) => ({ kind: "unstaged", file }));
 }
 
-export function AllChanges({ changes, status, branchRows, revision, viewed, toggleViewed, onOpen }: Props) {
+export function AllChanges({ changes, status, branchRows, revision, onOpen }: Props) {
   const { list } = changes;
   const fixed = useFixedFiles(changes);
   const files = useMemo(() => filesOf(changes, status, branchRows, fixed.files), [changes, status, branchRows, fixed.files]);
   const root = status?.root ?? "";
   // A PR's or comparison's files take no notes, as in their own tab; a commit's are marked as on it.
   const notes = list === "range" ? null : { at: list === "commit" ? `commit ${changes.commit.shortSha}` : undefined };
-  const { scroller, block, setAll } = useStackedFiles({ root, status, revision, viewed, toggleViewed, notes: files?.length ? notes : null, onOpen });
+  const { scroller, block, setAll } = useStackedFiles({ root, status, revision, notes: files?.length ? notes : null, onOpen });
 
   // Back at the file that was at the top, as far into it, once the files are there; each keeps its
   // height from before, so it's the same place.
@@ -71,7 +69,6 @@ export function AllChanges({ changes, status, branchRows, revision, viewed, togg
   }, []);
 
   const { add, del } = sumLines((files ?? []).map((f) => f.file));
-  const reviewed = (files ?? []).filter(viewed).length;
   const empty = !files
     ? (fixed.error ?? (list === "branch" ? "Review the branch from Changes to see its files here." : "Loading…"))
     : files.length
@@ -92,11 +89,6 @@ export function AllChanges({ changes, status, branchRows, revision, viewed, togg
           <>
             <span className="shrink-0 text-muted-foreground">{files.length === 1 ? "1 file" : `${files.length} files`}</span>
             <LineCounts file={{ additions: add, deletions: del }} />
-            {list !== "staged" && (
-              <span className="shrink-0 text-muted-foreground">
-                <span className={cn("font-semibold", reviewed === files.length ? "text-added" : "text-foreground")}>{reviewed}</span>/{files.length} reviewed
-              </span>
-            )}
             <div className="ml-auto flex shrink-0 items-center gap-1">
               <Tip label="Expand all files">
                 <Button variant="ghost" size="icon-sm" aria-label="Expand all files" onClick={() => setAll(files, true)}>

@@ -51,8 +51,6 @@ const withCustom = (name: string, preset: string) => (name ? `"${name}", ${prese
 
 export const codeFontFamily = (s: Settings) => (s.codeFont === "Custom" ? withCustom(s.customCodeFont, CODE_FONTS[DEFAULT_CODE_FONT]) : CODE_FONTS[s.codeFont]);
 export const codeFontName = (s: Settings) => (s.codeFont === "Custom" && s.customCodeFont) || s.codeFont;
-export const terminalFontFamily = (s: Settings) =>
-  s.terminalFont === "Editor" ? codeFontFamily(s) : s.terminalFont === "Custom" ? withCustom(s.customTerminalFont, codeFontFamily(s)) : CODE_FONTS[s.terminalFont];
 const uiFontFamily = (s: Settings) => (s.uiFont === "Custom" ? withCustom(s.customUiFont, UI_FONTS.System) : UI_FONTS[s.uiFont]);
 
 export const SYNTAX_THEMES = {
@@ -120,10 +118,6 @@ export type LightTheme = Exclude<Theme, DarkTheme>;
 export const DARK_THEMES = Object.fromEntries(Object.entries(THEMES).filter(([, t]) => t.dark).map(([id, t]) => [id, t.label])) as Record<DarkTheme, string>;
 export const LIGHT_THEMES = Object.fromEntries(Object.entries(THEMES).filter(([, t]) => !t.dark).map(([id, t]) => [id, t.label])) as Record<LightTheme, string>;
 
-/** What ⌥ does in the terminal on macOS: type characters, or send Meta (ESC + the key) from the left ⌥ or either. */
-export const OPTION_KEYS = { off: "Off", left: "Left ⌥", both: "Both ⌥" } as const;
-export type OptionKey = keyof typeof OPTION_KEYS;
-
 /**
  * The window's opacity in percent, 100 solid; macOS only (translucency.ts). Each theme stops
  * higher, where its text keeps 3:1 over any desktop (opacityFloor): 50 for Light, 55 to 70 for
@@ -144,20 +138,6 @@ function inRange(v: unknown, range: { min: number; max: number; step: number }, 
   return Math.min(range.max, Math.max(range.min, range.min + Math.round((v - range.min) / range.step) * range.step));
 }
 
-/** Minutes between background fetches; 0 is off. */
-export const FETCH_INTERVALS = [0, 5, 15, 30];
-
-/** Percent a split terminal's other panes fade; 0 is off. */
-export const DIM_LEVELS = [0, 10, 20, 35, 50];
-
-/** "Editor" follows the code font; the rest are the code font presets, or Custom by name. */
-export type TerminalFont = "Editor" | CodeFont;
-export const terminalFontChoices: TerminalFont[] = ["Editor", ...codeFontChoices];
-export const TERMINAL_CURSORS = { block: "Block", bar: "Bar", underline: "Underline" } as const;
-export type TerminalCursor = keyof typeof TERMINAL_CURSORS;
-/** Lines of history each terminal keeps. */
-export const SCROLLBACK_LINES = [1_000, 10_000, 50_000, 100_000];
-export const TERMINAL_LINE_HEIGHTS = [1, 1.1, 1.2, 1.3];
 
 export interface Settings {
   codeFont: CodeFont;
@@ -186,26 +166,6 @@ export interface Settings {
   ligatures: boolean;
   /** Whole-app zoom, one of UI_SCALES. Separate from the code font size. */
   uiScale: number;
-  /** macOS: whether the terminal's ⌥ is Meta (OPTION_KEYS). */
-  optionAsMeta: OptionKey;
-  /** New terminals load the shell integration (zsh, bash 4.4+): command marks, ⌘↑ / ⌘↓ between prompts. */
-  shellIntegration: boolean;
-  /** ⌘Q and closing the window ask first while a command runs, or a push or pull is on its way (lib/app/quit). */
-  askBeforeQuit: boolean;
-  /** How far a split tab's panes other than the focused one fade (one of DIM_LEVELS). */
-  terminalInactiveDim: number;
-  terminalFont: TerminalFont;
-  customTerminalFont: string;
-  /** Its own, as in terminal apps: the terminal wants a bigger size than the code view's dense diffs. */
-  terminalFontSize: number;
-  /** One of TERMINAL_LINE_HEIGHTS. */
-  terminalLineHeight: number;
-  terminalCursor: TerminalCursor;
-  terminalCursorBlink: boolean;
-  /** One of SCROLLBACK_LINES. */
-  terminalScrollback: number;
-  /** xterm's screenReaderMode. Off by default: it keeps a copy of the rows in the page and announces new output. */
-  terminalScreenReader: boolean;
   /** Markdown files open rendered rather than as source (diffs always start on the diff). */
   markdownPreview: boolean;
   /** Which side of the window the sidebar (repositories, explorer, search, changes, history) docks on. */
@@ -220,14 +180,8 @@ export interface Settings {
   shortcutOverlay: boolean;
   /** Per-command overrides of the default key bindings; an empty list unbinds. */
   keybindings: Record<string, string[]>;
-  /** Repos (main worktree paths) whose commits are signed off: people who sign off always do. Set from the commit box. */
-  signOffRepos: string[];
   /** Folder or file names quick open leaves out, in this repo and its nested ones: build output and dependencies. */
   quickOpenHide: string[];
-  /** Minutes between quiet fetches of the open repo (one of FETCH_INTERVALS); 0 is off. */
-  backgroundFetch: number;
-  /** New worktrees go in `<worktreeRoot>/<project>/` rather than `<project>.worktrees` beside it; null is off. */
-  worktreeRoot: string | null;
   /** The user's own agent CLI, split like a shell command line (suggest.rs). */
   suggestCommand: string;
   /** Model ids typed per preset; a preset missing here runs its default, so a newer default reaches it. */
@@ -252,11 +206,7 @@ export interface Settings {
 export const DEFAULT_FONT_SIZE = 13.5;
 export const CODE_FONT_MIN = 10;
 export const CODE_FONT_MAX = 24;
-export const DEFAULT_TERMINAL_FONT_SIZE = 13;
-export const TERMINAL_FONT_MIN = 8;
-export const TERMINAL_FONT_MAX = 32;
 const clampCodeFont = (size: number) => Math.min(CODE_FONT_MAX, Math.max(CODE_FONT_MIN, Math.round(size * 2) / 2));
-const clampTerminalFont = (size: number) => Math.min(TERMINAL_FONT_MAX, Math.max(TERMINAL_FONT_MIN, Math.round(size)));
 export const UI_SCALES = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5];
 
 
@@ -290,20 +240,6 @@ const DEFAULTS: Settings = {
   wordWrap: false,
   ligatures: false,
   uiScale: 1,
-  optionAsMeta: "off",
-  shellIntegration: true,
-  askBeforeQuit: true,
-  terminalInactiveDim: 20,
-  terminalFont: "Editor",
-  customTerminalFont: "",
-  terminalFontSize: DEFAULT_TERMINAL_FONT_SIZE,
-  // As Ghostty, iTerm2 and VS Code: at 1.2 a pane had a sixth fewer rows, and Claude Code drops its
-  // usage lines, then its header, below ~16 rows.
-  terminalLineHeight: 1,
-  terminalCursor: "block",
-  terminalCursorBlink: true,
-  terminalScrollback: 10_000,
-  terminalScreenReader: false,
   markdownPreview: true,
   sidebarSide: "left",
   svgPreview: false,
@@ -311,11 +247,7 @@ const DEFAULTS: Settings = {
   blame: false,
   shortcutOverlay: true,
   keybindings: {},
-  signOffRepos: [],
   quickOpenHide: QUICK_OPEN_HIDE,
-  // Off until asked for: a fetch can prompt for an SSH key (1Password, a hardware key) every few minutes.
-  backgroundFetch: 0,
-  worktreeRoot: null,
   suggestCommand: "claude -p",
   suggestModels: {},
   suggestEfforts: {},
@@ -374,20 +306,6 @@ function load(): Settings {
     s.windowOpacity = inRange(s.windowOpacity, WINDOW_OPACITY, DEFAULTS.windowOpacity);
     s.backgroundBlur = inRange(s.backgroundBlur, BACKGROUND_BLUR, DEFAULTS.backgroundBlur);
     if (!UI_SCALES.includes(s.uiScale)) s.uiScale = DEFAULTS.uiScale;
-    if (!Object.hasOwn(OPTION_KEYS, s.optionAsMeta)) s.optionAsMeta = DEFAULTS.optionAsMeta;
-    if (typeof s.shellIntegration !== "boolean") s.shellIntegration = DEFAULTS.shellIntegration;
-    if (!DIM_LEVELS.includes(s.terminalInactiveDim)) s.terminalInactiveDim = DEFAULTS.terminalInactiveDim;
-    if (!terminalFontChoices.includes(s.terminalFont) && s.terminalFont !== "Custom") s.terminalFont = DEFAULTS.terminalFont;
-    s.customTerminalFont = typeof s.customTerminalFont === "string" ? cleanFontName(s.customTerminalFont) : "";
-    // Up to 0.1.5 the terminal took the code font's size: keep one a user enlarged.
-    if (stored && !Object.hasOwn(stored, "terminalFontSize")) s.terminalFontSize = Math.max(DEFAULT_TERMINAL_FONT_SIZE, Math.round(s.codeFontSize));
-    if (typeof s.terminalFontSize !== "number" || !Number.isFinite(s.terminalFontSize)) s.terminalFontSize = DEFAULTS.terminalFontSize;
-    s.terminalFontSize = clampTerminalFont(s.terminalFontSize);
-    if (!TERMINAL_LINE_HEIGHTS.includes(s.terminalLineHeight)) s.terminalLineHeight = DEFAULTS.terminalLineHeight;
-    if (!Object.hasOwn(TERMINAL_CURSORS, s.terminalCursor)) s.terminalCursor = DEFAULTS.terminalCursor;
-    if (typeof s.terminalCursorBlink !== "boolean") s.terminalCursorBlink = DEFAULTS.terminalCursorBlink;
-    if (!SCROLLBACK_LINES.includes(s.terminalScrollback)) s.terminalScrollback = DEFAULTS.terminalScrollback;
-    if (typeof s.terminalScreenReader !== "boolean") s.terminalScreenReader = DEFAULTS.terminalScreenReader;
     if (typeof s.markdownPreview !== "boolean") s.markdownPreview = DEFAULTS.markdownPreview;
     if (s.sidebarSide !== "left" && s.sidebarSide !== "right") s.sidebarSide = DEFAULTS.sidebarSide;
     if (typeof s.svgPreview !== "boolean") s.svgPreview = DEFAULTS.svgPreview;
@@ -405,9 +323,6 @@ function load(): Settings {
     s.reviewEfforts = validEfforts(s.reviewEfforts);
     if (typeof s.reviewLanguage !== "string") s.reviewLanguage = DEFAULTS.reviewLanguage;
     s.quickOpenHide = Array.isArray(s.quickOpenHide) ? s.quickOpenHide.filter((n: unknown) => typeof n === "string" && n) : DEFAULTS.quickOpenHide;
-    s.signOffRepos = Array.isArray(s.signOffRepos) ? s.signOffRepos.filter((p: unknown) => typeof p === "string") : DEFAULTS.signOffRepos;
-    if (!FETCH_INTERVALS.includes(s.backgroundFetch)) s.backgroundFetch = DEFAULTS.backgroundFetch;
-    if (typeof s.worktreeRoot !== "string") s.worktreeRoot = null;
     if (typeof s.openInApp !== "string") s.openInApp = DEFAULTS.openInApp;
     s.openInCustom = Array.isArray(s.openInCustom)
       ? s.openInCustom.filter((c: CustomApp) => c && typeof c.id === "string" && typeof c.name === "string" && typeof c.command === "string")
@@ -496,9 +411,7 @@ systemDark.addEventListener("change", () => current.appearance === "system" && e
 function apply(patch: Partial<Settings>) {
   current = { ...current, ...patch };
   current.codeFontSize = clampCodeFont(current.codeFontSize);
-  current.terminalFontSize = clampTerminalFont(current.terminalFontSize);
   current.customCodeFont = cleanFontName(current.customCodeFont);
-  current.customTerminalFont = cleanFontName(current.customTerminalFont);
   current.customUiFont = cleanFontName(current.customUiFont);
   // Settings still apply for this session when they can't be stored.
   writeJson(KEY, current);
@@ -534,13 +447,10 @@ export function updateSettings(patch: Partial<Settings>) {
   emitTo(OTHER_WINDOW, CHANGED, { at, patch }).catch(() => {});
 }
 
-/**
- * Back to the defaults, except what the user built up rather than chose: the repos they sign
- * off in, their own Open in apps.
- */
+/** Back to the defaults, except what the user built up rather than chose: their own Open in apps. */
 export function resetSettings() {
-  const { signOffRepos, openInCustom } = current;
-  updateSettings({ ...DEFAULTS, signOffRepos, openInCustom });
+  const { openInCustom } = current;
+  updateSettings({ ...DEFAULTS, openInCustom });
 }
 
 export function subscribeSettings(l: () => void) {
@@ -555,11 +465,6 @@ export function stepUiScale(dir: -1 | 0 | 1) {
   const i = UI_SCALES.indexOf(current.uiScale);
   const next = dir === 0 ? 1 : UI_SCALES[Math.min(UI_SCALES.length - 1, Math.max(0, i + dir))];
   updateSettings({ uiScale: next });
-}
-
-/** Moves the terminal font size a point; 0 resets it. */
-export function stepTerminalFont(dir: -1 | 0 | 1) {
-  updateSettings({ terminalFontSize: dir ? current.terminalFontSize + dir : DEFAULT_TERMINAL_FONT_SIZE });
 }
 
 /** The whitespace diffs ignore now, or null. */

@@ -37,14 +37,6 @@ impl Repos {
         }
         one(root, &self.of(root), path)
     }
-
-    /// `paths` by repo (`group`).
-    pub(crate) fn group(&self, root: &Path, paths: &[String]) -> Vec<(PathBuf, Vec<String>)> {
-        if !paths.iter().any(|p| maybe_nested(root, p)) {
-            return vec![(root.to_path_buf(), paths.to_vec())];
-        }
-        group(root, &self.of(root), paths)
-    }
 }
 
 /// Whether a folder above `path` (below `root`) holds a `.git`: a few stats, so the usual path
@@ -81,23 +73,6 @@ pub(crate) fn same_repo(root: &Path, repos: &[String], dir: &Path, old: &str) ->
         (d, inner) if d == dir => inner,
         _ => old.to_string(),
     }
-}
-
-/// `paths` by the repo each is in, in the order they first come up.
-pub(crate) fn group(
-    root: &Path,
-    repos: &[String],
-    paths: &[String],
-) -> Vec<(PathBuf, Vec<String>)> {
-    let mut out: Vec<(PathBuf, Vec<String>)> = vec![];
-    for p in paths {
-        let (dir, inner) = one(root, repos, p);
-        match out.iter_mut().find(|(d, _)| *d == dir) {
-            Some((_, list)) => list.push(inner),
-            None => out.push((dir, vec![inner])),
-        }
-    }
-    out
 }
 
 /// The diff kinds that read the working tree or index, where a nested repo's file is its own;
@@ -146,39 +121,4 @@ pub(crate) fn status(root: &Path, repos: &[String]) -> Result<RepoStatus, String
     st.unstaged
         .retain(|f| f.nested.is_none() || !shown.contains(f.path.trim_end_matches('/')));
     Ok(st)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_path_goes_to_the_deepest_repo_it_is_in() {
-        let repos = vec!["a".to_string(), "a/b".to_string(), "ab".to_string()];
-        let root = Path::new("/r");
-        assert_eq!(
-            one(root, &repos, "a/x.txt"),
-            (root.join("a"), "x.txt".into())
-        );
-        assert_eq!(one(root, &repos, "a/b/y"), (root.join("a/b"), "y".into()));
-        assert_eq!(one(root, &repos, "ab/z"), (root.join("ab"), "z".into()));
-        // Not inside one: a sibling with the same start, the folder itself, a climb out.
-        assert_eq!(
-            one(root, &repos, "abc/z"),
-            (root.to_path_buf(), "abc/z".into())
-        );
-        assert_eq!(one(root, &repos, "a"), (root.to_path_buf(), "a".into()));
-        assert_eq!(
-            one(root, &repos, "../a/x"),
-            (root.to_path_buf(), "../a/x".into())
-        );
-        let grouped = group(root, &repos, &["a/1".into(), "top".into(), "a/2".into()]);
-        assert_eq!(
-            grouped,
-            vec![
-                (root.join("a"), vec!["1".to_string(), "2".to_string()]),
-                (root.to_path_buf(), vec!["top".to_string()]),
-            ]
-        );
-    }
 }

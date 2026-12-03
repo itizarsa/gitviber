@@ -1,4 +1,4 @@
-use crate::state::{blocking, in_repo, repo, AppState, Res};
+use crate::state::{blocking, AppState, Res};
 use crate::{fs, git, shell, watch};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
@@ -67,94 +67,6 @@ pub async fn git_info(app: AppHandle, recheck: bool) -> Res<git::GitInfo> {
 }
 
 #[derive(serde::Serialize)]
-pub struct IdentityCheck {
-    current: git::Identity,
-}
-
-#[tauri::command]
-pub async fn git_identity(app: AppHandle) -> Res<IdentityCheck> {
-    blocking(move || {
-        let state = app.state::<AppState>();
-        let r = repo(&state)?;
-        Ok(IdentityCheck {
-            current: git::identity(&r),
-        })
-    })
-    .await
-}
-
-/// Only the parts given are written, to the global config: the repo's own stays untouched.
-#[tauri::command]
-pub async fn set_git_identity(
-    state: State<'_, AppState>,
-    name: Option<String>,
-    email: Option<String>,
-) -> Res<()> {
-    in_repo(&state, move |r| {
-        git::set_global_identity(r, name.as_deref(), email.as_deref())
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn remote_list(state: State<'_, AppState>) -> Res<Vec<git::Remote>> {
-    in_repo(&state, git::remote_list).await
-}
-
-/// `action`: "add" (name, url), "remove" (name), "rename" (name, to) or "set-url" (name, url).
-#[tauri::command]
-pub async fn remote_edit(
-    state: State<'_, AppState>,
-    action: String,
-    name: String,
-    value: Option<String>,
-) -> Res<()> {
-    in_repo(&state, move |r| {
-        let value = || value.as_deref().ok_or("missing value");
-        match action.as_str() {
-            "add" => git::remote_add(r, &name, value()?),
-            "remove" => git::remote_remove(r, &name),
-            "rename" => git::remote_rename(r, &name, value()?),
-            "set-url" => git::remote_set_url(r, &name, value()?),
-            other => Err(format!("unknown remote action: {other}")),
-        }
-    })
-    .await
-}
-
-/// This repository's own identity, and the global one it would use without it.
-#[derive(serde::Serialize)]
-pub struct RepoIdentity {
-    own: git::Identity,
-    global: git::Identity,
-}
-
-#[tauri::command]
-pub async fn repo_identity(state: State<'_, AppState>) -> Res<RepoIdentity> {
-    in_repo(&state, move |r| {
-        Ok(RepoIdentity {
-            own: git::repo_identity(r),
-            global: git::global_identity(r),
-        })
-    })
-    .await
-}
-
-/// Both parts, or neither: the repository's own identity then goes and the global one applies.
-#[tauri::command]
-pub async fn set_repo_identity(
-    state: State<'_, AppState>,
-    name: Option<String>,
-    email: Option<String>,
-) -> Res<()> {
-    in_repo(&state, move |r| match (&name, &email) {
-        (Some(n), Some(e)) => git::set_repo_identity(r, Some((n, e))),
-        _ => git::set_repo_identity(r, None),
-    })
-    .await
-}
-
-#[derive(serde::Serialize)]
 pub struct ProjectInfo {
     /// False once the folder was moved or deleted.
     exists: bool,
@@ -198,9 +110,4 @@ pub async fn reveal_project(path: String) -> Res<()> {
 #[tauri::command]
 pub async fn trust_folder(path: String) -> Res<()> {
     blocking(move || git::trust_folder(Path::new(&path))).await
-}
-
-#[tauri::command]
-pub async fn init_repo(path: String) -> Res<()> {
-    blocking(move || git::init(Path::new(&path))).await
 }

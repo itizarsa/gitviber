@@ -1,20 +1,7 @@
-//! The terminal's ⌘V and file drops (src/lib/terminal/terminals.ts), as the AI CLIs in it take them:
-//! a copied Finder file pastes its path, and so does an image, saved to a PNG first. Claude Code,
-//! Codex and Gemini attach an image path that arrives in a paste; the webview's own paste only
-//! carries text, so an image on the pasteboard pasted nothing.
+//! Files onto the pasteboard as Finder copies them, and a diff side saved as a file to copy.
 
-use serde::Serialize;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
-#[derive(Serialize, Debug, PartialEq)]
-#[serde(tag = "kind", rename_all = "camelCase")]
-pub enum Paste {
-    Files { paths: Vec<String> },
-    Text { text: String },
-    Image { path: String },
-    Empty,
-}
 
 /// Pasted images, out of the repo (no git noise) and per user; a CLI may read one well after the paste.
 fn paste_dir() -> Result<PathBuf, String> {
@@ -88,116 +75,12 @@ pub fn copy_files(paths: Vec<String>) -> Result<(), String> {
     objc2::rc::autoreleasepool(|_| unsafe { pasteboard::write_files(&paths) })
 }
 
-/// Text a program in the terminal copies with OSC 52 (terminals.ts), or a patch git wrote: the
-/// webview writes the clipboard only during a key or a click, and these arrive later.
-pub fn write_text(text: &str) -> Result<(), String> {
-    objc2::rc::autoreleasepool(|_| unsafe { pasteboard::write_text(text) })
-}
-
-/// Dropped files, with the ones macOS takes back once the drag ends (a screenshot's floating
-/// thumbnail hands over a file in TemporaryItems) copied to the paste folder first.
-pub fn keep_dropped(paths: Vec<String>) -> Vec<String> {
-    paths
-        .into_iter()
-        .map(|p| {
-            if !p.contains("/TemporaryItems/") {
-                return p;
-            }
-            copy_dropped(Path::new(&p)).unwrap_or(p)
-        })
-        .collect()
-}
-
-/// A copy of a dropped file where macOS won't take it back, named as it was.
-fn copy_dropped(path: &Path) -> Option<String> {
-    if !path.is_file() {
-        return None;
-    }
-    let name = path
-        .file_name()
-        .map_or("dropped".into(), |n| n.to_string_lossy());
-    let to = new_paste_file(&name).ok()?;
-    std::fs::copy(path, &to).ok()?;
-    Some(to.to_string_lossy().into_owned())
-}
-
-/// What ⌘V pastes into the terminal: copied files' paths first (a Finder copy also carries the
-/// file's name as text and its icon as an image), then text, then an image saved as a PNG.
-pub fn read() -> Result<Paste, String> {
-    let (files, text, png) = contents();
-    if !files.is_empty() {
-        return Ok(Paste::Files { paths: files });
-    }
-    if let Some(text) = text.filter(|t| !t.is_empty()) {
-        return Ok(Paste::Text { text });
-    }
-    let Some(png) = png else {
-        return Ok(Paste::Empty);
-    };
-    let path = new_paste_file("paste.png")?;
-    std::fs::write(&path, png).map_err(|e| e.to_string())?;
-    Ok(Paste::Image {
-        path: path.to_string_lossy().into_owned(),
-    })
-}
-
-fn contents() -> (Vec<String>, Option<String>, Option<Vec<u8>>) {
-    objc2::rc::autoreleasepool(|_| unsafe { pasteboard::read() })
-}
-
 mod pasteboard {
-    use crate::objc::{bytes, ns_string, rust_string};
+    use crate::objc::ns_string;
     use objc2::msg_send;
     use objc2::runtime::{AnyClass, AnyObject};
     use std::ffi::CString;
     use std::path::Path;
-
-    /// The general pasteboard's file paths, text and image (as PNG). Call inside an autorelease pool.
-    pub unsafe fn read() -> (Vec<String>, Option<String>, Option<Vec<u8>>) {
-        let (Some(pb_class), Some(url_class)) =
-            (AnyClass::get(c"NSPasteboard"), AnyClass::get(c"NSURL"))
-        else {
-            return (vec![], None, None);
-        };
-        let pb: *mut AnyObject = msg_send![pb_class, generalPasteboard];
-        if pb.is_null() {
-            return (vec![], None, None);
-        }
-
-        let mut files = vec![];
-        let items: *mut AnyObject = msg_send![pb, pasteboardItems];
-        let count: usize = if items.is_null() {
-            0
-        } else {
-            msg_send![items, count]
-        };
-        let file_url = ns_string(c"public.file-url");
-        for i in 0..count {
-            let item: *mut AnyObject = msg_send![items, objectAtIndex: i];
-            let url: *mut AnyObject = msg_send![item, stringForType: file_url];
-            if url.is_null() {
-                continue;
-            }
-            let url: *mut AnyObject = msg_send![url_class, URLWithString: url];
-            let path: *mut AnyObject = if url.is_null() {
-                std::ptr::null_mut()
-            } else {
-                msg_send![url, path]
-            };
-            files.extend(rust_string(path));
-        }
-
-        let text: *mut AnyObject =
-            msg_send![pb, stringForType: ns_string(c"public.utf8-plain-text")];
-        let text = rust_string(text);
-
-        // Screenshots and most apps put PNG; some only TIFF, which AppKit re-encodes.
-        let mut png = bytes(msg_send![pb, dataForType: ns_string(c"public.png")]);
-        if png.is_none() {
-            png = tiff_to_png(msg_send![pb, dataForType: ns_string(c"public.tiff")]);
-        }
-        (files, text, png)
-    }
 
     /// Extensions NSImage reads, whose picture goes on the pasteboard next to the file.
     const IMAGES: &[&str] = &[
@@ -276,130 +159,10 @@ mod pasteboard {
             .ok_or_else(|| "Could not write to the pasteboard".into())
     }
 
-    /// `text` as all the pasteboard holds.
-    pub unsafe fn write_text(text: &str) -> Result<(), String> {
-        let (Some(pb_class), Some(string_class)) =
-            (AnyClass::get(c"NSPasteboard"), AnyClass::get(c"NSString"))
-        else {
-            return Err("AppKit is unavailable".into());
-        };
-        // By length (NSUTF8StringEncoding): as a C string, the text would end at its first NUL.
-        let string: *mut AnyObject = msg_send![string_class, alloc];
-        let string: *mut AnyObject = msg_send![string, initWithBytes: text.as_ptr().cast::<std::ffi::c_void>(), length: text.len(), encoding: 4usize];
-        if string.is_null() {
-            return Err("Could not write to the pasteboard".into());
-        }
-        let pb: *mut AnyObject = msg_send![pb_class, generalPasteboard];
-        let _: isize = msg_send![pb, clearContents];
-        let ok: bool =
-            msg_send![pb, setString: string, forType: ns_string(c"public.utf8-plain-text")];
-        let _: () = msg_send![string, release];
-        ok.then_some(())
-            .ok_or_else(|| "Could not write to the pasteboard".into())
-    }
-
     unsafe fn ns_data(bytes: &[u8]) -> *mut AnyObject {
         let Some(cls) = AnyClass::get(c"NSData") else {
             return std::ptr::null_mut();
         };
         msg_send![cls, dataWithBytes: bytes.as_ptr().cast::<std::ffi::c_void>(), length: bytes.len()]
-    }
-
-    unsafe fn tiff_to_png(tiff: *mut AnyObject) -> Option<Vec<u8>> {
-        let (Some(rep_class), Some(dict_class)) = (
-            AnyClass::get(c"NSBitmapImageRep"),
-            AnyClass::get(c"NSDictionary"),
-        ) else {
-            return None;
-        };
-        if tiff.is_null() {
-            return None;
-        }
-        let rep: *mut AnyObject = msg_send![rep_class, imageRepWithData: tiff];
-        if rep.is_null() {
-            return None;
-        }
-        let props: *mut AnyObject = msg_send![dict_class, dictionary];
-        // NSBitmapImageFileTypePNG
-        bytes(msg_send![rep, representationUsingType: 4usize, properties: props])
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_dropped_file_outside_temporary_items_keeps_its_path() {
-        assert_eq!(
-            keep_dropped(vec!["/Users/me/shot.png".into()]),
-            vec!["/Users/me/shot.png".to_string()]
-        );
-    }
-
-    // Not in a folder named TemporaryItems of its own: macOS won't let one be removed again.
-    #[test]
-    fn a_screenshot_thumbnail_is_copied_before_macos_takes_it_back() {
-        let dir = std::env::temp_dir().join(format!("gv-drop-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let shot = dir.join("Screenshot.png");
-        std::fs::write(&shot, b"png").unwrap();
-        let kept = copy_dropped(&shot).unwrap();
-        assert!(kept.ends_with("-Screenshot.png"));
-        assert_eq!(std::fs::read(&kept).unwrap(), b"png");
-        let _ = std::fs::remove_file(&kept);
-        let _ = std::fs::remove_dir_all(&dir);
-        // One that's gone by now stays as it was dropped.
-        let gone = "/private/var/folders/x/T/TemporaryItems/NSIRD_screencaptureui_x/Shot.png";
-        assert_eq!(keep_dropped(vec![gone.into()]), vec![gone.to_string()]);
-    }
-
-    #[test]
-    fn a_saved_version_keeps_its_name() {
-        let path = save_named("logo.png", b"png").unwrap();
-        assert!(path.ends_with("-copy/logo.png"));
-        assert_eq!(std::fs::read(&path).unwrap(), b"png");
-        let _ = std::fs::remove_dir_all(Path::new(&path).parent().unwrap());
-    }
-
-    #[test]
-    #[ignore = "replaces the clipboard"]
-    fn copied_text_pastes_back() {
-        write_text("héllo ✅").unwrap();
-        let (_, text, _) = objc2::rc::autoreleasepool(|_| unsafe { pasteboard::read() });
-        assert_eq!(text.as_deref(), Some("héllo ✅"));
-        // Through a C string, a NUL failed the copy.
-        write_text("a\0b").unwrap();
-    }
-
-    #[test]
-    #[ignore = "replaces the clipboard"]
-    fn copied_files_paste_back_as_files_with_their_picture() {
-        // A 1×1 PNG.
-        let png = [
-            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52,
-            0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0x1f, 0x15, 0xc4, 0x89, 0, 0, 0, 0x0d, 0x49,
-            0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0xf0, 0x1f, 0, 0x05, 0, 0x01,
-            0xff, 0x89, 0x99, 0x3d, 0x1d, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60,
-            0x82,
-        ];
-        let image = save_named("a b.png", &png).unwrap();
-        let text = save_named("notes.txt", b"hi").unwrap();
-        let read = || objc2::rc::autoreleasepool(|_| unsafe { pasteboard::read() });
-
-        copy_files(vec![image.clone()]).unwrap();
-        let (files, _, picture) = read();
-        assert_eq!(files, vec![image.clone()]);
-        assert_eq!(picture.as_deref(), Some(&png[..]));
-
-        // Several files carry no picture, and a missing one is left out.
-        let gone = format!("{text}.gone");
-        copy_files(vec![image.clone(), gone, text.clone()]).unwrap();
-        let (files, _, picture) = read();
-        assert_eq!(files, vec![image.clone(), text.clone()]);
-        assert_eq!(picture, None);
-        for p in [image, text] {
-            let _ = std::fs::remove_dir_all(Path::new(&p).parent().unwrap());
-        }
     }
 }

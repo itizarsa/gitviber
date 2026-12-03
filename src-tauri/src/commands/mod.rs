@@ -5,7 +5,6 @@ pub mod branches;
 pub mod changes;
 pub mod files;
 pub mod history;
-pub mod patch;
 pub mod repo;
 pub mod stash;
 pub mod sync;

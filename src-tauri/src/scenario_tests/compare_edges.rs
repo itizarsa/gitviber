@@ -1,21 +1,8 @@
-//! The Compare screen's hard cases: names that share a branch's, odd refs, shallow clones, merges
-//! in a range, and a merge check that must never touch the repository.
+//! The Compare screen's hard cases: names that share a branch's, odd refs, shallow clones, and
+//! merges in a range.
 
 use super::*;
 use std::time::Instant;
-
-/// Everything a merge check must leave as it was: refs, HEAD, index, and the working tree's state.
-fn untouched(r: &Path) -> Vec<String> {
-    ["for-each-ref", "status", "ls-files", "rev-parse"]
-        .iter()
-        .map(|cmd| match *cmd {
-            "for-each-ref" => run_text(r, &["for-each-ref"]).unwrap(),
-            "status" => run_text(r, &["status", "--porcelain=v2", "-uall", "--branch"]).unwrap(),
-            "ls-files" => run_text(r, &["ls-files", "-s"]).unwrap(),
-            _ => run_text(r, &["rev-parse", "HEAD"]).unwrap(),
-        })
-        .collect()
-}
 
 /// main and a branch that parted from it, each with its own commit.
 fn parted(r: &Path, branch: &str) {
@@ -25,55 +12,6 @@ fn parted(r: &Path, branch: &str) {
     write_commit(r, "f.txt", "f\n", "on the branch");
     run(r, &["switch", "-q", "main"]).unwrap();
     write_commit(r, "m.txt", "m\n", "on main");
-}
-
-#[test]
-fn a_tag_and_a_branch_of_one_name_are_told_apart_and_merged_by_the_branch_not_the_tag() {
-    let sb = Sandbox::new("cmp-same-name");
-    let r = sb.path("r");
-    init(&r);
-    write_commit(&r, "shared.txt", "one\n", "base");
-    run(&r, &["tag", "v1"]).unwrap();
-    run(&r, &["switch", "-q", "-c", "v1"]).unwrap();
-    write_commit(&r, "f.txt", "f\n", "on the branch");
-    run(&r, &["switch", "-q", "main"]).unwrap();
-    write_commit(&r, "m.txt", "m\n", "on main");
-    let (tag, branch) = (rev(&r, "refs/tags/v1"), rev(&r, "refs/heads/v1"));
-
-    let c = compare(&r, "refs/tags/v1", "refs/heads/v1", true).unwrap();
-    assert_eq!((c.base.as_str(), c.head.as_str()), (&*tag, &*branch));
-    assert_eq!((c.ahead, c.behind), (1, 0));
-    // The check is of the branch, and so must be the merge it leads to.
-    assert_eq!(merge_check(&r, "refs/heads/v1").unwrap().incoming, 1);
-    assert_eq!(merge_check(&r, "refs/tags/v1").unwrap().incoming, 0);
-
-    // Git reads a bare `v1` as the tag.
-    assert_eq!(rev(&r, "v1"), tag);
-    merge(&r, "refs/heads/v1", MergeKind::NoFf, false).unwrap();
-    let parents = run_text(&r, &["rev-list", "--parents", "-n1", "HEAD"]).unwrap();
-    assert!(parents.contains(&branch), "{parents}");
-    let subject = run_text(&r, &["log", "-1", "--format=%s"]).unwrap();
-    // Kept whole, as "v1" alone is the tag; a branch nothing shares its name is worded plainly.
-    assert_eq!(subject.trim(), "Merge branch 'refs/heads/v1'");
-}
-
-#[test]
-fn an_annotated_tag_is_its_commit_and_a_squash_names_a_branch_plainly() {
-    let sb = Sandbox::new("cmp-annotated");
-    let r = sb.path("r");
-    parted(&r, "feature");
-    run(&r, &["tag", "-a", "v2", "-m", "release", "feature"]).unwrap();
-    let object = rev(&r, "refs/tags/v2");
-    let commit = rev(&r, "refs/tags/v2^{commit}");
-    assert_ne!(object, commit);
-
-    let c = compare(&r, "refs/heads/main", "refs/tags/v2", true).unwrap();
-    assert_eq!(c.head, commit);
-    assert_eq!(merge_check(&r, "refs/tags/v2").unwrap().incoming, 1);
-
-    merge(&r, "refs/heads/feature", MergeKind::Squash, false).unwrap();
-    let subject = run_text(&r, &["log", "-1", "--format=%s"]).unwrap();
-    assert_eq!(subject.trim(), "Squash merge feature");
 }
 
 #[test]
@@ -90,7 +28,6 @@ fn refs_that_look_like_options_or_expressions_are_refused_and_odd_real_ones_work
         let c =
             compare(&r, "refs/heads/main", good, true).unwrap_or_else(|e| panic!("{good}: {e}"));
         assert_eq!(c.ahead, 1, "{good}");
-        assert!(merge_check(&r, good).is_ok(), "{good}");
     }
     for bad in [
         "refs/heads/a b",
@@ -124,7 +61,6 @@ fn refs_that_look_like_options_or_expressions_are_refused_and_odd_real_ones_work
     ] {
         assert!(compare(&r, bad, "HEAD", true).is_err(), "base {bad:?}");
         assert!(compare(&r, "HEAD", bad, true).is_err(), "head {bad:?}");
-        assert!(merge_check(&r, bad).is_err(), "merge {bad:?}");
     }
 }
 
@@ -136,7 +72,6 @@ fn a_detached_head_is_a_point_and_a_deleted_branch_says_so() {
     run(&r, &["switch", "-q", "--detach", "feature"]).unwrap();
     let c = compare(&r, "refs/heads/main", "HEAD", true).unwrap();
     assert_eq!((c.ahead, c.behind), (1, 1));
-    assert_eq!(merge_check(&r, "refs/heads/main").unwrap().incoming, 1);
 
     // A tab restored after the branch was deleted: its name is gone, its commit is not.
     let tip = rev(&r, "feature");
@@ -146,7 +81,6 @@ fn a_detached_head_is_a_point_and_a_deleted_branch_says_so() {
         .err()
         .unwrap();
     assert!(gone.contains("feature doesn't exist"), "{gone}");
-    assert!(merge_check(&r, "refs/heads/feature").is_err());
     assert_eq!(compare(&r, "refs/heads/main", &tip, true).unwrap().ahead, 1);
 }
 
@@ -209,31 +143,6 @@ fn a_shallow_clone_has_no_merge_base_to_find_and_still_compares() {
     assert!(c.unrelated);
     assert_eq!(c.from, c.base);
     assert!(!c.files.is_empty());
-    let check = merge_check(&shallow, "refs/remotes/origin/feat").unwrap();
-    assert!(check.incoming >= 1);
-}
-
-#[test]
-fn merge_commits_in_a_range_are_counted_listed_and_diffed_against_their_first_parent() {
-    let sb = Sandbox::new("cmp-merges");
-    let r = sb.path("r");
-    parted(&r, "feature");
-    let base = rev(&r, "main~1");
-    merge(&r, "refs/heads/feature", MergeKind::NoFf, false).unwrap();
-    let merged = rev(&r, "HEAD");
-
-    let c = compare(&r, &base, &merged, true).unwrap();
-    // main's commit, the branch's, and the merge.
-    assert_eq!((c.ahead, c.behind), (3, 0));
-    let log = log_between(&r, &base, &merged, 0, 50).unwrap();
-    assert_eq!(log.len() as u32, c.ahead);
-    assert_eq!(log[0].parents.len(), 2);
-    // Open All on the merge: what it brought onto main's side.
-    let files = commit_files(&r, &merged).unwrap();
-    assert_eq!(
-        files.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(),
-        ["f.txt"]
-    );
 }
 
 #[test]
@@ -306,52 +215,4 @@ fn thousands_of_commits_page_in_order_within_a_budget() {
     assert_eq!(newest_first[2999], "c0");
     assert!(log_between(&r, base, head, 3000, 200).unwrap().is_empty());
     assert!(t.elapsed().as_secs() < 60, "{:?}", t.elapsed());
-}
-
-#[test]
-fn a_merge_check_names_what_conflicts_and_changes_nothing() {
-    let sb = Sandbox::new("cmp-conflicts");
-    let r = sb.path("r");
-    init(&r);
-    let body = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\n";
-    write_commit(&r, "ünï code $x.txt", "a\nb\nc\n", "base");
-    write_commit(&r, "gone.txt", "gone\n", "base");
-    write_commit(&r, "old.txt", body, "base");
-    write_commit(&r, "pic.bin", "x", "base");
-    fs::write(r.join("pic.bin"), [0u8, 1, 2, 0, 3]).unwrap();
-    run(&r, &["commit", "-qam", "binary"]).unwrap();
-    run(&r, &["switch", "-q", "-c", "other"]).unwrap();
-    fs::write(r.join("ünï code $x.txt"), "a\nOTHER\nc\n").unwrap();
-    fs::write(r.join("pic.bin"), [0u8, 9, 9, 0, 9]).unwrap();
-    fs::write(r.join("gone.txt"), "changed there\n").unwrap();
-    run(&r, &["mv", "old.txt", "renamed there.txt"]).unwrap();
-    write_commit(&r, "added.txt", "there\n", "other");
-    run(&r, &["commit", "-qam", "other edits"]).unwrap();
-    run(&r, &["switch", "-q", "main"]).unwrap();
-    fs::write(r.join("ünï code $x.txt"), "a\nMAIN\nc\n").unwrap();
-    fs::write(r.join("pic.bin"), [0u8, 7, 7, 0, 7]).unwrap();
-    run(&r, &["rm", "-q", "gone.txt"]).unwrap();
-    run(&r, &["mv", "old.txt", "renamed here.txt"]).unwrap();
-    write_commit(&r, "added.txt", "here\n", "main");
-    run(&r, &["commit", "-qam", "main edits"]).unwrap();
-
-    // A tree in the way: a change not staged, one staged, a new file.
-    fs::write(r.join("shared.txt"), "dirty\n").unwrap();
-    fs::write(r.join("renamed here.txt"), "dirty too\n").unwrap();
-    run(&r, &["add", "renamed here.txt"]).unwrap();
-    fs::write(r.join("untracked.txt"), "new\n").unwrap();
-    let before = untouched(&r);
-
-    let check = merge_check(&r, "refs/heads/other").unwrap();
-    let mut found = check.conflicts.expect("git here can check a merge");
-    found.sort();
-    for expect in ["added.txt", "gone.txt", "pic.bin", "ünï code $x.txt"] {
-        assert!(found.iter().any(|f| f == expect), "{expect} in {found:?}");
-    }
-    // Renamed to two names: the old path is the conflict.
-    assert!(found.iter().any(|f| f == "old.txt"), "{found:?}");
-    assert_eq!(untouched(&r), before);
-    assert_eq!(fs::read_to_string(r.join("shared.txt")).unwrap(), "dirty\n");
-    assert!(!r.join(".git/MERGE_HEAD").exists());
-    assert!(!r.join(".git/MERGE_AUTOSTASH").exists());
 }

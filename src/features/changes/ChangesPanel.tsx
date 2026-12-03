@@ -1,31 +1,22 @@
-import { ask } from "@/lib/app/ask";
-import { ArrowLeftToLine, ArrowRightToLine, Check, Minus, Plus, Undo2 } from "lucide-react";
 import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useListFilter } from "@/components/ListFilter";
 import { Windowed } from "@/components/Windowed";
-import { api, type FileChange, type RepoStatus } from "@/lib/api";
-import { hasConflictMarkers } from "@/lib/git/conflicts";
-import { ignorePattern } from "@/lib/git/gitignore";
+import type { FileChange, RepoStatus } from "@/lib/api";
 import { focusPanel } from "@/lib/ui/panels";
 import { rangeOf, toggled } from "@/lib/ui/pick";
 import { lastInputWasKey } from "@/lib/ui/pointer";
 import { isMenuKey, moveTarget, openRowMenu, pageOf } from "@/lib/ui/useListNav";
-import { matchesCommand, useCommands } from "@/lib/commands/keybindings";
+import { matchesCommand } from "@/lib/commands/keybindings";
 import { type Selection, selectionKey } from "@/lib/repo/selection";
-import { type Leaving, rowInPlace, settleLeaving } from "@/lib/repo/leaving";
-import { toast } from "@/lib/app/toast";
-import { NESTED_EXPLAINED, stageable } from "@/lib/git/worktrees";
-import { StashDialog, StashList, useStashes } from "./StashList";
-import { BisectBar } from "@/features/history/BisectBar";
-import { SubmoduleList, updateSubmodules, useSubmodules } from "./SubmoduleList";
-import { attempt, type Change, changeList, files, filtered, keptByRestore, leftOut, paths, sumLines } from "./changeList";
+import { rowInPlace } from "@/lib/repo/leaving";
+import { StashList, useStashes } from "./StashList";
+import { SubmoduleList, useSubmodules } from "./SubmoduleList";
+import { type Change, changeList, filtered, sumLines } from "./changeList";
 import { ChangeRowMenu, FolderRowMenu } from "./ChangeRowMenu";
-import { OperationBanner } from "./OperationBanner";
 import { AllCaughtUp, closedRepos, collapsedSections, FolderRow, NestedRow, RepoHeader, ReviewSummary, Row, Section, SectionBtn, SubSection, toggleRepo } from "./ChangeRows";
-import { byRepo, innerPath, ownOnly } from "./nestedGroups";
+import { byRepo } from "./nestedGroups";
 import { changesView, closedFolders, folderKey, type Item, itemsOf, type Mtimes, ordered, toggleFolder } from "./changesView";
 import { foldersOf } from "@/lib/ui/pathTree";
-import { RowAction } from "@/components/RowAction";
 import { primaryKey } from "@/lib/platform";
 import { useNotes } from "@/lib/review/noteStore";
 import { ReviewNotes } from "@/features/review/ReviewNotes";
@@ -36,10 +27,6 @@ interface Props {
   onOpen: (s: Selection, pin?: boolean) => void;
   /** Hovering a row starts loading it, so the click feels instant. */
   onHover: (s: Selection) => void;
-  refresh: () => Promise<void>;
-  viewed: (s: Selection) => boolean;
-  /** False: unstaging the staged ones it unchecked failed. */
-  setViewed: (s: Selection[], on: boolean) => Promise<boolean>;
   /** Shows the file in the explorer, opening the panel if it's hidden. */
   onRevealInExplorer: (path: string) => void;
   /** History, filtered to this file's commits. */
@@ -53,9 +40,7 @@ const ROW_HEIGHT = 26;
 
 const SECTION_OF: Record<Change["kind"], string> = { conflict: "Conflicts", staged: "Staged", unstaged: "Changes" };
 
-export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh, viewed, setViewed, onRevealInExplorer, onShowHistory, mtimes }: Props) {
-  // The list and its section actions (Stage all, Discard) cover the files the filter leaves, and
-  // say so ("Stage 3 shown"); the commit takes hidden ones too and says how many.
+export function ChangesPanel({ status: full, activeKey, onOpen, onHover, onRevealInExplorer, onShowHistory, mtimes }: Props) {
   const filter = useListFilter("git", "Filter changed files");
   const filtering = !!filter.needle;
   const view = changesView.use();
@@ -72,166 +57,6 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
   const own = groups[0];
   const closedNested = closedRepos.use();
   const repoKey = (path: string) => `${full.root}/${path}`;
-  const allOrShown = (verb: string, n: number) => (filtering ? `${verb} ${n} shown` : `${verb} all`);
-  const act = async (title: string, fn: () => Promise<unknown>) => {
-    const done = await attempt(title, fn);
-    await refresh();
-    return done;
-  };
-
-  // The open row staged, unstaged or discarded here hands the tab and the selection to the row now in
-  // its place at once, without waiting for git (as in Fork), so S, S, S works down the list. Not
-  // conflicts: a resolved one's tab follows it into Staged.
-  const leaving = useRef(new Set<Leaving<RepoStatus>>());
-  const leavingKeys = () => new Set([...leaving.current].flatMap((l) => [...l.keys]));
-  // What the last render showed, for an action that starts after a dialog or settles after it.
-  const shownNow = useRef({ activeKey, status: full, rows: [] as Change[] });
-  const leave = async (rows: Change[], run: () => unknown) => {
-    const keys = new Set(rows.filter((r) => r.kind !== "conflict").map(selectionKey));
-    if (!keys.size) return run();
-    const record: Leaving<RepoStatus> = { keys, follow: false, seen: null };
-    const { activeKey: open, rows: now } = shownNow.current;
-    const from = open !== null && keys.has(open) ? now.find((c) => selectionKey(c) === open) : undefined;
-    let to: Change | undefined;
-    if (from) {
-      const out = new Set([...leavingKeys(), ...keys]);
-      const key = rowInPlace(now.filter((c) => c.kind === from.kind).map(selectionKey), { has: (k) => !out.has(k) }, selectionKey(from));
-      to = now.find((c) => selectionKey(c) === key);
-      if (to) {
-        setPicked(null);
-        onOpen(to);
-      } else record.follow = true;
-    }
-    leaving.current.add(record);
-    if ((await run()) !== false) {
-      record.seen = shownNow.current.status;
-      return;
-    }
-    leaving.current.delete(record);
-    // The file is still there: back to it, unless another row was opened meanwhile.
-    if (from && to && shownNow.current.activeKey === selectionKey(to)) onOpen(from);
-  };
-  // Not rows whose own action is still running: S again before git was done ran it twice.
-  const idle = (rows: Change[]) => {
-    const out = leavingKeys();
-    return rows.filter((r) => !out.has(selectionKey(r)));
-  };
-
-  const stageAll = () => stageList(own.unstaged);
-  const stageList = (list: FileChange[]) => {
-    const { paths, skipped } = stageable(list);
-    if (skipped) toast("info", leftOut(skipped), NESTED_EXPLAINED);
-    if (paths.length) act("Stage failed", () => api.stage(paths));
-  };
-
-  const stage = async (rows: Change[]) => {
-    const go = idle(rows);
-    if (go.length) await leave(go, () => act("Stage failed", () => api.stage(paths(go))));
-  };
-  const unstage = async (rows: Change[]) => {
-    const go = idle(rows);
-    if (go.length) await leave(go, () => act("Unstage failed", () => api.unstage(go.map((r) => r.file))));
-  };
-  // Unchecking a staged row unstages it (useViewed), so the tab moves on as Unstage's does.
-  const markViewed = (rows: Selection[], on: boolean) => {
-    const staged = rows.filter((r): r is Change => r.kind === "staged");
-    if (on || !staged.length) return setViewed(rows, on);
-    const go = idle(staged);
-    return go.length ? leave(go, () => setViewed(go, false)) : undefined;
-  };
-  // Both sides edited (UU) or added (AA) the file, so git wrote markers into it; staging them
-  // as they are would commit them.
-  const markResolved = async (rows: Change[]) => {
-    const check = async ({ file }: Change): Promise<"markers" | "unknown" | null> => {
-      if (file.conflict !== "UU" && file.conflict !== "AA") return null;
-      const now = await api.readFile(file.path).catch(() => null);
-      if (!now) return "unknown";
-      // Deleted, or binary: git writes no markers into those.
-      if (!now.exists || now.binary) return null;
-      if (now.tooLarge || now.lfsMissing) return "unknown";
-      return hasConflictMarkers(now.text) ? "markers" : null;
-    };
-    // One at a time: each read can be megabytes.
-    const found = { markers: [] as string[], unknown: [] as string[] };
-    for (const r of rows) {
-      const kind = await check(r);
-      if (kind) found[kind].push(r.file.path);
-    }
-    const { markers, unknown } = found;
-    const flagged = markers.length + unknown.length;
-    if (flagged) {
-      const name = (list: string[]) => (list.length === 1 ? list[0] : files(list.length));
-      const said = [
-        markers.length && `${name(markers)} still ${markers.length === 1 ? "has" : "have"} conflict markers.`,
-        unknown.length && `${name(unknown)} couldn't be read to check for ${markers.length ? "them" : "conflict markers"}.`,
-      ];
-      const ok = await ask(`${said.filter(Boolean).join(" ")} Mark ${flagged === 1 ? "it" : "them"} resolved anyway?`, { title: "Mark resolved", kind: "warning", okLabel: "Mark Resolved" });
-      if (!ok) return;
-    }
-    await stage(rows);
-  };
-  const resolve = (rows: Change[], side: "ours" | "theirs") =>
-    act("Resolve failed", async () => {
-      for (const r of rows) await api.resolveSide(r.file.path, side);
-    });
-
-  const discardableOf = (list: FileChange[]) => list.filter((f) => f.status !== "?" && !keptByRestore(f));
-  const discardable = discardableOf(own.unstaged);
-
-  // Nested repos can't be marked viewed, so every path here is stageable.
-  const viewedPaths = own.unstaged.filter((file) => !file.nested && viewed({ kind: "unstaged", file })).map((f) => f.path);
-
-  // Untracked files have nothing to restore; like VS Code, discarding one deletes it (to the Trash here).
-  // Tracked ones keep a copy of what they were in the Trash.
-  const discard = async (picked: FileChange[]) => {
-    // Submodules: nothing to discard there, or to keep in the Trash.
-    const submodules = picked.filter(keptByRestore);
-    if (submodules.length) toast("info", `Left out ${submodules.length === 1 ? submodules[0].path : `${submodules.length} submodules`}`, "Discard in the submodule itself: git restore leaves its commit and files as they are.");
-    const list = picked.filter((f) => !keptByRestore(f));
-    const restorable = list.filter((f) => f.status !== "?");
-    const untracked = list.filter((f) => f.status === "?");
-    if (!list.length) return;
-    const one = list.length === 1 ? list[0].path : null;
-    const trashOnly = !restorable.length;
-    // A deleted file or submodule comes back, with no current version to keep.
-    const copied = restorable.filter((f) => f.status !== "D").length;
-    const message = trashOnly
-      ? one
-        ? `Move ${one} to the Trash? It is untracked, so git has no copy of it.`
-        : `Move ${untracked.length} untracked files to the Trash? Git has no copy of them.`
-      : `Discard changes to ${one ?? files(restorable.length)}?${copied ? ` ${restorable.length === 1 ? "Its current version is" : "Their current versions are"} moved to the Trash.` : ""}${untracked.length ? ` ${files(untracked.length)} git doesn't track will be moved to the Trash too.` : ""}`;
-    const ok = await ask(message, trashOnly ? { title: one ? "Delete file" : "Delete files", kind: "warning", okLabel: "Move to Trash" } : { title: "Discard changes", kind: "warning", okLabel: "Discard" });
-    if (!ok) return;
-    await leave(
-      list.map((file): Change => ({ kind: "unstaged", file })),
-      async () => {
-        const done = await attempt(trashOnly ? "Could not move to Trash" : "Discard failed", async () => {
-          if (restorable.length) await api.discard(restorable.map((f) => f.path));
-          for (const f of untracked) await api.trashPath(f.path);
-        });
-        if (done && restorable.length) {
-          const single = restorable.length === 1;
-          toast("success", `Discarded ${single ? restorable[0].path : files(restorable.length)}`, copied ? `The old ${copied === 1 ? "version is" : "versions are"} in the Trash.` : undefined);
-        }
-        await refresh();
-        return done;
-      },
-    );
-  };
-
-  // A nested repo's file goes in its own .gitignore, by its path there.
-  const ignore = (list: FileChange[]) =>
-    act("Could not update .gitignore", async () => {
-      for (const repo of new Set(list.map((f) => f.repo))) {
-        const file = repo === undefined ? ".gitignore" : `${repo}/.gitignore`;
-        const cur = await api.readFile(file);
-        if (cur.exists && (cur.binary || cur.lossy || cur.tooLarge)) throw new Error(`${file} is not a plain text file`);
-        const sep = cur.text && !cur.text.endsWith("\n") ? "\n" : "";
-        const lines = [...new Set(list.filter((f) => f.repo === repo).map((f) => ignorePattern(innerPath(f))))].join("\n");
-        await api.writeFile(file, `${cur.text}${sep}${lines}\n`);
-      }
-    });
-
   const all = changeList(status);
   const index = new Map(all.map((c, i) => [selectionKey(c), i]));
   const firstOfPath = new Map<string, Change>();
@@ -284,9 +109,6 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
   const anchor = (picked && !stale && here(picked.anchor)) || active;
   const selectedOf: Record<Change["kind"], Change[]> = { conflict: [], staged: [], unstaged: [] };
   for (const c of selected.values()) selectedOf[c.kind].push(c);
-  // With several rows of a section selected, its header acts on them instead of the whole section.
-  const many = (kind: Change["kind"]) => (selectedOf[kind].length > 1 ? selectedOf[kind] : null);
-  const [pickedConflicts, pickedStaged, pickedChanges] = [many("conflict"), many("staged"), many("unstaged")];
   /** What an action on a row covers: the selected rows of its kind if it's selected, else just the row. */
   const targets = (c: Change) => (selected.has(selectionKey(c)) ? selectedOf[c.kind] : [c]);
 
@@ -302,29 +124,12 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
 
   const stashes = useStashes(full);
   const submodules = useSubmodules(full);
-  // The files to stash, or all of them ([]); null: not stashing.
-  const [stashing, setStashing] = useState<string[] | null>(null);
 
-  // The review's progress, whatever the filter shows.
   const total = changeList(full);
-  const reviewed = total.filter(viewed).length;
   const { add, del } = sumLines(total.map((c) => c.file));
 
-  useCommands({
-    // The tab moves on to the next file (see `leave`). Conflicts are left to their own actions.
-    "git.toggleStage": active?.kind === "unstaged" ? () => stage(targets(active)) : active?.kind === "staged" ? () => unstage(targets(active)) : undefined,
-    "git.discard": active?.kind === "unstaged" && !targets(active).every((r) => keptByRestore(r.file)) ? () => discard(targets(active).map((r) => r.file)) : undefined,
-    // Only while several rows are selected: registering then puts it over Workspace's V, which marks
-    // just the open file. Staged rows stay out, as there: unmarking one unstages it.
-    "review.toggleViewed": active && active.kind !== "staged" && targets(active).length > 1 ? () => setViewed(targets(active), !viewed(active)) : undefined,
-  });
-
-  // Once the rows have left (by git's lists, not what the filter shows), an open one that had no row
-  // of its list to move to goes to the other list's first. A record that settled without them leaving
-  // (the agent rewrote the file) ends with the next status. A row that left holding focus passes it to
-  // the row now in its place: always along with the tab, so ↑/↓ go on from there; otherwise only the
-  // keyboard's, as a click on Stage focuses its row (WebKit) and the neighbour kept the highlight. Rows
-  // git moved elsewhere (the terminal, ⌘Z) keep their tab, which follows the file.
+  // A row that left (the agent staged or reverted the file) holding focus passes the keyboard's
+  // focus to the row now in its place. Its tab follows the file.
   const list = useRef<HTMLDivElement>(null);
   const lostFocus = useRef<string | null>(null);
   const shown = useRef(all);
@@ -360,19 +165,13 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
     const lost = lostFocus.current;
     shown.current = all;
     lostFocus.current = null;
-    shownNow.current = { activeKey, status: full, rows: all };
-    const follow = settleLeaving(leaving.current, new Set(total.map(selectionKey)), full, activeKey);
-    const from = follow ? activeKey : lost !== null && !index.has(lost) ? lost : null;
+    const from = lost !== null && !index.has(lost) ? lost : null;
     const was = from === null ? undefined : before.find((c) => selectionKey(c) === from);
     if (!was || from === null) return;
     const key = rowInPlace(before.filter((c) => c.kind === was.kind).map(selectionKey), index, from);
     const other = was.kind === "staged" ? "unstaged" : "staged";
     const to = key === undefined ? (all.find((c) => c.kind === other) ?? all[0]) : all[index.get(key) ?? -1];
-    if (follow) {
-      setPicked(null);
-      if (to) onOpen(to);
-    }
-    if (lost !== null && (follow || lastInputWasKey())) focusRow(to);
+    if (lastInputWasKey()) focusRow(to);
   });
 
   // One tab stop for the whole list (the active row), so Tab reaches its actions, not every row.
@@ -450,51 +249,10 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
     e.preventDefault();
   };
 
-  // A row's buttons, for its own file or a folder's (`rows`, every file under it).
-  const actionsFor = (kind: Change["kind"], rows: Change[], file?: FileChange, stageRows = stage) => {
-    const many = rows.length > 1 || !file;
-    if (kind === "conflict")
-      return (
-        <>
-          <RowAction label={many ? `Mark ${files(rows.length)} resolved as they are` : "Mark resolved as it is"} onClick={() => markResolved(rows)}>
-            <Check />
-          </RowAction>
-          <RowAction label={many ? `Take current version of ${files(rows.length)}` : "Take current version"} onClick={() => resolve(rows, "ours")}>
-            <ArrowLeftToLine />
-          </RowAction>
-          <RowAction label={many ? `Take incoming version of ${files(rows.length)}` : "Take incoming version"} onClick={() => resolve(rows, "theirs")}>
-            <ArrowRightToLine />
-          </RowAction>
-        </>
-      );
-    if (kind === "staged")
-      return (
-        <RowAction label={many ? `Unstage ${files(rows.length)}` : "Unstage"} onClick={() => unstage(rows)}>
-          <Minus />
-        </RowAction>
-      );
-    // A file's own button leaves untracked files out (deleting is in its menu); a folder's covers them.
-    const discardable = file ? file.status !== "?" && !keptByRestore(file) : rows.some((r) => !keptByRestore(r.file));
-    return (
-      <>
-        {discardable && (
-          <RowAction label={many ? `Discard ${files(rows.length)}…` : "Discard changes"} onClick={() => discard(rows.map((r) => r.file))}>
-            <Undo2 />
-          </RowAction>
-        )}
-        <RowAction label={many ? `Stage ${files(rows.length)}` : "Stage"} onClick={() => stageRows(rows)}>
-          <Plus />
-        </RowAction>
-      </>
-    );
-  };
-
   const row = (it: Item & { type: "file" }) => {
     const sel: Change = { kind: it.kind, file: it.file };
     const key = selectionKey(sel);
     const rows = targets(sel);
-    const n = rows.length > 1 ? `${rows.length} ` : "";
-    const isViewed = viewed(sel);
     return (
       <Row
         key={key}
@@ -503,12 +261,9 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
         selected={selected.has(key)}
         dim={!listFocused && activeKey !== key}
         tabStop={tabStop === key}
-        viewed={isViewed}
-        checkLabel={sel.kind === "staged" ? (n ? `Unstage ${files(rows.length)}` : "Unstage") : `Mark ${n}as ${isViewed ? "not viewed" : "viewed"}`}
         onClick={(e) => pick(sel, e)}
         onOpen={onOpen}
         onHover={onHover}
-        onToggleViewed={() => markViewed(rows, !isViewed)}
         lostFocus={lostFocus}
         depth={it.depth}
         label={it.name}
@@ -517,36 +272,17 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
             sel={sel}
             rows={rows}
             root={status.root}
-            // A nested repo's files stash in it, not here: no stash from this window.
-            canStash={!status.operation && sel.file.repo === undefined}
-            viewed={viewed}
-            setViewed={markViewed}
             onOpen={onOpen}
             onShowHistory={onShowHistory}
             onRevealInExplorer={onRevealInExplorer}
-            stage={stage}
-            unstage={unstage}
-            markResolved={markResolved}
-            discard={discard}
-            ignore={ignore}
-            resolve={resolve}
-            stash={setStashing}
           />
         )}
-      >
-        {actionsFor(sel.kind, rows, sel.file)}
-      </Row>
+      />
     );
   };
 
   const folderRow = (it: Item & { type: "folder" }) => {
     const rows = folderRows(it);
-    // Nested repositories in it are left out of its actions, which say so where it matters.
-    const nested = it.files.length - rows.length;
-    const stageFolder = (r: Change[]) => {
-      if (nested) toast("info", leftOut(nested), NESTED_EXPLAINED);
-      return stage(r);
-    };
     return (
       <FolderRow
         key={it.key}
@@ -561,26 +297,9 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
         // Its files left (staged, say): focus goes on as from the first of them.
         lostFocus={{ ref: lostFocus, as: rows[0] ? selectionKey(rows[0]) : it.key }}
         menu={() => (
-          <FolderRowMenu
-            kind={it.kind}
-            path={it.path}
-            rows={rows}
-            root={status.root}
-            canStash={!status.operation && rows.every((r) => r.file.repo === undefined)}
-            viewed={viewed}
-            setViewed={markViewed}
-            onRevealInExplorer={onRevealInExplorer}
-            stage={stageFolder}
-            unstage={unstage}
-            markResolved={markResolved}
-            discard={discard}
-            resolve={resolve}
-            stash={setStashing}
-          />
+          <FolderRowMenu path={it.path} root={status.root} onRevealInExplorer={onRevealInExplorer} />
         )}
-      >
-        {rows.length > 0 && actionsFor(it.kind, rows, undefined, stageFolder)}
-      </FolderRow>
+      />
     );
   };
 
@@ -600,8 +319,6 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
       title="Conflicts"
       count={own.conflicted.length}
       tone="text-conflict"
-      pinned={!!pickedConflicts}
-      action={pickedConflicts && <SectionBtn onClick={() => markResolved(pickedConflicts)}>Mark {files(pickedConflicts.length)} resolved</SectionBtn>}
     >
       {rowsOf(listed.conflict, "Conflicts")}
     </Section>
@@ -610,17 +327,7 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
     <Section
       title="Staged"
       count={own.staged.length}
-      pinned={!!pickedStaged}
-      action={
-        pickedStaged ? (
-          <SectionBtn onClick={() => unstage(pickedStaged)}>Unstage {files(pickedStaged.length)}</SectionBtn>
-        ) : (
-          <>
-            <SectionBtn onClick={() => onOpen({ kind: "changes", list: "staged" }, true)}>Open All</SectionBtn>
-            <SectionBtn onClick={() => act("Unstage failed", () => api.unstage(own.staged))}>{allOrShown("Unstage", own.staged.length)}</SectionBtn>
-          </>
-        )
-      }
+      action={<SectionBtn onClick={() => onOpen({ kind: "changes", list: "staged" }, true)}>Open All</SectionBtn>}
     >
       {rowsOf(listed.staged, "Staged")}
     </Section>
@@ -629,27 +336,7 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
     <Section
       title="Changes"
       count={own.unstaged.length}
-      pinned={!!pickedChanges}
-      action={
-        pickedChanges ? (
-          <>
-            <SectionBtn onClick={() => discard(pickedChanges.map((r) => r.file))}>Discard {files(pickedChanges.length)}…</SectionBtn>
-            <SectionBtn onClick={() => stage(pickedChanges)}>Stage {files(pickedChanges.length)}</SectionBtn>
-          </>
-        ) : (
-          <>
-            <SectionBtn onClick={() => onOpen({ kind: "changes", list: "unstaged" }, true)}>Open All</SectionBtn>
-            {/* Leaves untracked files alone; deleting one is a per-file choice. */}
-            <SectionBtn onClick={() => discard(discardable)}>{filtering ? `Discard ${discardable.length} shown…` : "Discard"}</SectionBtn>
-            {viewedPaths.length > 0 && (
-              <SectionBtn onClick={() => act("Stage failed", () => api.stage(viewedPaths))}>
-                Stage {viewedPaths.length} viewed{filtering && " shown"}
-              </SectionBtn>
-            )}
-            <SectionBtn onClick={stageAll}>{allOrShown("Stage", stageable(own.unstaged).paths.length)}</SectionBtn>
-          </>
-        )
-      }
+      action={<SectionBtn onClick={() => onOpen({ kind: "changes", list: "unstaged" }, true)}>Open All</SectionBtn>}
     >
       {rowsOf(listed.unstaged, "Changes")}
     </Section>
@@ -663,7 +350,6 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
     if (!count) return [];
     const key = repoKey(repo.path);
     const open = !closedNested.includes(key);
-    const discardHere = discardableOf(lists.unstaged);
     return [
       [
         `repo:${key}`,
@@ -677,21 +363,12 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
                 </SubSection>
               )}
               {lists.staged.length > 0 && (
-                <SubSection title="Staged" count={lists.staged.length} action={<SectionBtn onClick={() => act("Unstage failed", () => api.unstage(lists.staged))}>{allOrShown("Unstage", lists.staged.length)}</SectionBtn>}>
+                <SubSection title="Staged" count={lists.staged.length}>
                   {rowsOf(g.staged, `${repo.path} staged`)}
                 </SubSection>
               )}
               {lists.unstaged.length > 0 && (
-                <SubSection
-                  title="Changes"
-                  count={lists.unstaged.length}
-                  action={
-                    <>
-                      {discardHere.length > 0 && <SectionBtn onClick={() => discard(discardHere)}>{filtering ? `Discard ${discardHere.length} shown…` : "Discard"}</SectionBtn>}
-                      <SectionBtn onClick={() => stageList(lists.unstaged)}>{allOrShown("Stage", stageable(lists.unstaged).paths.length)}</SectionBtn>
-                    </>
-                  }
-                >
+                <SubSection title="Changes" count={lists.unstaged.length}>
                   {rowsOf(g.unstaged, `${repo.path} changes`)}
                 </SubSection>
               )}
@@ -708,12 +385,12 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
   );
   const reviewNotes = useNotes().length > 0 && <ReviewNotes changes={all} onOpen={onOpen} />;
   const stashList = (stashes.length > 0 || total.length > 0) && (
-    <Section title="Stashes" count={stashes.length} action={total.length > 0 && !status.operation && <SectionBtn onClick={() => setStashing([])}>Stash…</SectionBtn>}>
-      <StashList stashes={stashes} activeKey={activeKey} onOpen={onOpen} onHover={onHover} refresh={refresh} />
+    <Section title="Stashes" count={stashes.length}>
+      <StashList stashes={stashes} activeKey={activeKey} onOpen={onOpen} onHover={onHover} />
     </Section>
   );
   const submoduleList = submodules.length > 0 && (
-    <Section title="Submodules" count={submodules.length} action={<SectionBtn onClick={() => void updateSubmodules(refresh)}>Update</SectionBtn>}>
+    <Section title="Submodules" count={submodules.length}>
       <SubmoduleList submodules={submodules} />
     </Section>
   );
@@ -733,8 +410,7 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
   return (
     <div className="flex h-full flex-col">
       {filter.bar}
-      {status.operation?.kind === "bisect" ? <BisectBar refresh={refresh} /> : status.operation && <OperationBanner status={full} refresh={refresh} />}
-      {total.length > 0 && <ReviewSummary files={total.length} add={add} del={del} reviewed={reviewed} />}
+      {total.length > 0 && <ReviewSummary files={total.length} add={add} del={del} />}
       <div
         ref={list}
         onKeyDown={onListKey}
@@ -752,10 +428,9 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
           {sections.filter(([t]) => collapsed.includes(t)).map(([t, s]) => <Fragment key={t}>{s}</Fragment>)}
         </div>
       )}
-      {stashing && <StashDialog status={ownOnly(full)} paths={stashing} onClose={() => setStashing(null)} refresh={refresh} />}
-      {status.operation && !status.operation.split && (
+      {status.operation && (
         <div className="shrink-0 border-t border-border bg-panel px-3 py-2.5 text-[11.5px] text-muted-foreground">
-          A {status.operation.kind} is in progress. Resolve the conflicts, then use <span className="font-medium text-foreground">Continue</span> above.
+          A {status.operation.kind} is in progress.
         </div>
       )}
     </div>

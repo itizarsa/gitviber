@@ -1,7 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type Branch, type Commit, errorMessage, LOG_PAGE, type RepoStatus, type Worktree } from "../api";
-import { useBackgroundFetch } from "./backgroundFetch";
 import { toast } from "../app/toast";
 
 // Focus flickers (a dialog, a click on the Dock) shouldn't reload what was just read.
@@ -149,8 +148,6 @@ export function useRepo(root: string, onGone: () => void) {
       document.removeEventListener("visibilitychange", wake);
     };
   }, [refresh]);
-
-  useBackgroundFetch(root, !!status?.remotes.length, refresh);
 
   return { status, commits, hasMore, branches, worktrees, revision, refresh, loadMore };
 }

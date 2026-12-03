@@ -19,15 +19,3 @@ export function byRepo(status: RepoStatus): RepoLists[] {
   }
   return groups;
 }
-
-/** The open repo's own lists: what a stash or its .gitignore can take. */
-export function ownOnly(status: RepoStatus): RepoStatus {
-  if (!status.repos?.length) return status;
-  const own = (list: FileChange[]) => list.filter((f) => f.repo === undefined);
-  return { ...status, conflicted: own(status.conflicted), staged: own(status.staged), unstaged: own(status.unstaged), repos: [] };
-}
-
-/** `path` inside the repo it's in: without its nested repo's folder. */
-export function innerPath(file: FileChange): string {
-  return file.repo === undefined ? file.path : file.path.slice(file.repo.length + 1);
-}

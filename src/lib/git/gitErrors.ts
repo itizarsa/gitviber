@@ -11,8 +11,6 @@ export interface GitErrorHelp {
 }
 
 /** GitHub's guide to git signing; its macOS steps set up pinentry-mac. */
-export const SIGNING_HELP = "https://docs.github.com/en/authentication/managing-commit-signature-verification/telling-git-about-your-signing-key";
-
 // git's English messages (cmd.rs runs git in English), the same from git 2.15 to 2.51. Anchored to
 // a line's start so a hook's output quoting them doesn't match.
 const KNOWN: [RegExp, GitErrorHelp][] = [
@@ -139,9 +137,6 @@ const KNOWN: [RegExp, GitErrorHelp][] = [
     },
   ],
 ];
-
-/** The commits GitHub's push protection lists a secret in ("- commit: <sha>"), as it printed them. */
-export const secretCommits = (message: string) => [...message.matchAll(/^remote:\s+- commit: ([0-9a-f]{7,64})$/gm)].map((m) => m[1]);
 
 /** What a failed git command's output means, for the failures that have a known way out; null for the rest. */
 export function explainGitError(message: string): GitErrorHelp | null {

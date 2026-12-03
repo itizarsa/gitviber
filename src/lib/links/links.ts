@@ -1,17 +1,16 @@
 /**
- * Paths and URLs that ⌘-click (Ctrl off macOS) opens in the terminal, and the paths it opens in the code view (whose
- * names go to their definitions, lib/editor/definitions): found a line at a time (only the line under the
+ * The paths and URLs ⌘-click (Ctrl off macOS) opens in the code view (whose names go to their
+ * definitions, lib/editor/definitions): found a line at a time (only the line under the
  * pointer is asked for), and resolved against the repo's files or a commit's tree. Pure, so it
  * runs under node:test.
  */
 
-import type { IBufferCell, IBufferLine } from "@xterm/xterm";
 import { basename, dirname, slashes } from "../path.ts";
 
 /** How a link's text becomes a target: each kind has its own lookup rules. */
 type LinkKind = "module" | "style" | "doc" | "path" | "rust" | "python" | "url" | "file" | "commit" | "issue";
 
-/** What a link opens: a web page, a repo file at a line (1-based) when the link names one, or a repo folder (terminal links only). */
+/** What a link opens: a web page, a repo file at a line (1-based) when the link names one, or a repo folder. */
 export type Target = { url: string } | { path: string; line?: number; column?: number; dir?: boolean };
 
 /** A link in a line: `[start, end)` are offsets in the line, `spec` the text between them. */
@@ -98,9 +97,9 @@ export interface Near {
   end: number;
 }
 
-// Characters either side of `near` that are read. A minified bundle is one line of a megabyte, and
-// terminal output wraps into one: reading all of it on every pointer move froze the UI.
-export const LINK_WINDOW = 2000;
+// Characters either side of `near` that are read. A minified bundle is one line of a megabyte:
+// reading all of it on every pointer move froze the UI.
+const LINK_WINDOW = 2000;
 
 /**
  * Runs `find` over the part of `line` around `near` (all of it without one), with offsets in `line`.
@@ -133,70 +132,6 @@ export function findLinks(line: string, lang: string, near?: Near): Link[] {
   });
 }
 
-/**
- * The links in a line of terminal output: URLs, and paths with or without a line (`ls` prints bare
- * names), folders with a slash in them, and paths shortened to their end (`…/lib/a.ts`); then what
- * may be a commit or an issue (gitRefs), for the repo to say.
- */
-export function findTerminalLinks(line: string, near?: Near): Link[] {
-  return windowed(line, near, (text, _, add) => {
-    urls(text, add);
-    filePaths(text, add, true, true);
-    gitRefs(text, add);
-  });
-}
-
-// 7 to 40 hex digits on their own, as git prints them: `[main 59bd0e8]`, `^59bd0e8` (blame), either
-// side of `..` or `...`. Not in a word, a path, a version, a hex number or a color.
-const SHA = /(?<=^|[^\w./:#@-]|\.\.)[0-9a-f]{7,40}(?![\w/@-])/g;
-// #123, not inside a word, a path or an HTML entity (&#123;); as GitHub links them (lib/github/markdown).
-const ISSUE = /(?<![\p{L}\p{N}_@/.&#-])#[1-9]\d{0,6}(?![\p{L}\p{N}_])/gu;
-
-/**
- * Commits and issues a line may name, for the repo to confirm: a run of digits alone is a number
- * (a size, a time, a pid) far more often than a short SHA, so a SHA needs a letter.
- */
-function gitRefs(line: string, add: Add) {
-  for (const m of line.matchAll(SHA)) if (/[a-f]/.test(m[0])) add(m.index, m[0], "commit");
-  for (const m of line.matchAll(ISSUE)) if (!cssColor(line, m.index, m[0])) add(m.index, m[0], "issue");
-}
-
-// A color property and its value so far, no `;` or brace between: `color: #333`, `border: 1px solid #111`.
-const CSS_VALUE = /(?:color|background|border|outline|shadow|fill|stroke)[\w-]*\s*:[^#;{}]*$/i;
-
-/** `#333`: digits that are as many as a hex color has (3, 4, 6, 8) after a color property: a stylesheet's diff, not an issue. */
-function cssColor(line: string, at: number, ref: string) {
-  return [4, 5, 7, 9].includes(ref.length) && CSS_VALUE.test(line.slice(Math.max(0, at - 120), at));
-}
-
-/**
- * Rows of terminal cells as one line, and each character's cell (along the rows, `cols` to a row)
- * then the one past the last; `starts[r]` is where row `r` starts in the text. Offsets and cells
- * part at wide characters (two cells) and past U+FFFF (two UTF-16 units).
- */
-export function cellText(rows: (IBufferLine | undefined)[], cols: number, cell?: IBufferCell) {
-  let text = "";
-  const cells: number[] = [];
-  const starts: number[] = [];
-  let end = 0;
-  rows.forEach((row, r) => {
-    starts.push(text.length);
-    for (let x = 0; x < cols; x++) {
-      const c = row?.getCell(x, cell);
-      if (!c) break;
-      // The second half of a wide character.
-      if (!c.getWidth()) continue;
-      const chars = c.getChars() || " ";
-      text += chars;
-      for (let i = 0; i < chars.length; i++) cells.push(r * cols + x);
-      end = r * cols + x + c.getWidth();
-    }
-  });
-  starts.push(text.length);
-  cells.push(end);
-  return { text, cells, starts };
-}
-
 // Left off a URL's end: the sentence around it.
 const TRAILING = new Set([".", ",", ";", ":", "!", "?", "*", "'", '"']);
 
@@ -222,7 +157,7 @@ function urls(line: string, add: Add) {
 const FILE = /(?<![\w./\\@~+-])(?:(?:…|\.{3})[\\/]|[A-Za-z]:[\\/]|\.{1,2}[\\/]|[\\/])?[\w@+-][\w@.+-]*(?:[\\/][\w@.+-]+)*[\\/]?(?::\d+(?::\d+)?|\(\d+(?:,\s*\d+)?\)|#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?)?/g;
 const POSITION = /(?::(\d+)(?::(\d+))?|\((\d+)(?:,\s*(\d+))?\)|#L(\d+)(?:C(\d+))?(?:-L?\d+(?:C\d+)?)?)$/;
 
-function filePaths(line: string, add: Add, bareNames: boolean, folders = false) {
+function filePaths(line: string, add: Add, bareNames: boolean) {
   for (const m of line.matchAll(FILE)) {
     const at = POSITION.exec(m[0]);
     let path = at ? m[0].slice(0, at.index) : m[0];
@@ -231,9 +166,9 @@ function filePaths(line: string, add: Add, bareNames: boolean, folders = false) 
     while (end > 0 && path[end - 1] === ".") end--;
     path = path.slice(0, end);
     // A trailing separator is taken so a window cutting `src/lib/api.ts` after `lib/` drops the cut part.
-    if (/[\\/]$/.test(path) && !folders) continue;
+    if (/[\\/]$/.test(path)) continue;
     const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
-    if (!/\.[A-Za-z][\w-]*$/.test(path.slice(slash + 1)) && !at && !(folders && slash >= 0)) continue;
+    if (!/\.[A-Za-z][\w-]*$/.test(path.slice(slash + 1)) && !at) continue;
     if (slash < 0 && !at && !bareNames) continue;
     add(m.index, at && path.length === at.index ? m[0] : path, "file");
   }
@@ -245,39 +180,6 @@ export function splitPosition(spec: string): { path: string; line?: number; colu
   if (!at) return { path: spec };
   const [line, column] = [at[1] ?? at[3] ?? at[5], at[2] ?? at[4] ?? at[6]].map((n) => (n ? Number(n) : undefined));
   return { path: spec.slice(0, at.index), line, column };
-}
-
-/**
- * Where an OSC 8 hyperlink (`ls --hyperlink`, delta) goes: an http(s) page, or a file:// path in
- * `root` by its repo-relative path ("" for `root` itself), at `:12` or `#L12` when it names a line.
- * Other schemes, other machines' files, and files outside the repo or in .git go nowhere.
- */
-export function hyperlinkTarget(uri: string, root: string): Target | null {
-  let url: URL;
-  try {
-    url = new URL(uri);
-  } catch {
-    return null;
-  }
-  if (url.protocol === "http:" || url.protocol === "https:") return { url: uri };
-  // A host is `ls --hyperlink` over ssh: that machine's file, not this repo's.
-  if (url.protocol !== "file:" || !root || (url.hostname && url.hostname !== "localhost")) return null;
-  let parts: string[];
-  try {
-    parts = url.pathname.split("/").map(decodeURIComponent);
-  } catch {
-    return null;
-  }
-  // The URL resolved its dots before decoding: an encoded `a%2F..` would climb out once decoded.
-  if (parts.some((p) => p === "." || p === ".." || /[/\\]/.test(p))) return null;
-  // Of a fragment, only a line counts; Windows' /C:/repo is C:/repo.
-  const fragment = /^#L\d+(?:C\d+)?(?:-L?\d+(?:C\d+)?)?$/.test(url.hash) ? url.hash : "";
-  const { path, line, column } = splitPosition(parts.join("/").replace(/^\/([A-Za-z]:)/, "$1") + fragment);
-  const [file, base] = [path.replace(/(.)\/$/, "$1"), slashes(root)];
-  if (file === base) return { path: "" };
-  if (!file.startsWith(`${base}/`)) return null;
-  const rel = file.slice(base.length + 1);
-  return rel.split("/").some((p) => p.toLowerCase() === ".git") ? null : { path: rel, line, column };
 }
 
 /** `import a.b, c as d`: one link per module. */
@@ -363,91 +265,19 @@ export function resolveLink(link: Link, from: string, index: FileIndex, aliases:
 }
 
 /**
- * A link in terminal output: paths from the shell's folder `cwd` (repo-relative; null when it's
- * outside the repo, where only absolute paths into it resolve), or the repo root, as agents print
- * them; a folder when no line is named, and a shortened path when one file ends that way.
+ * The repo paths a path may be, from folder `dir` (null: outside the repo), then from the root.
  */
-/** A URL's or a path's target; a commit or an issue is the repo's to say (lib/links/linkHost). */
-export function resolveTerminalLink(link: Link, cwd: string | null, index: FileIndex, root: string, rootToo = true): Target | null {
-  if (link.kind === "commit" || link.kind === "issue") return null;
-  return link.kind === "url" ? { url: link.spec } : resolveFile(link.spec, cwd, index, root, true, rootToo);
-}
-
-const SHORTENED = /^(?:…|\.{3})\//;
-
-/**
- * The repo paths a path may be, from folder `dir` (null: outside the repo), then from the root
- * unless `rootToo` is false (a shell in a worktree inside this one: the root is another checkout).
- */
-function candidates(path: string, dir: string | null, root: string, rootToo = true): string[] {
+function candidates(path: string, dir: string | null, root: string): string[] {
   const base = slashes(root);
   const absolute = path.startsWith("/") || /^[A-Za-z]:\//.test(path);
-  const all = absolute ? [base && path.startsWith(`${base}/`) ? path.slice(base.length + 1).replace(/\/+$/, "") : null] : dir == null ? [] : [join(slashes(dir), path), rootToo && dir ? join("", path) : null];
+  const all = absolute ? [base && path.startsWith(`${base}/`) ? path.slice(base.length + 1).replace(/\/+$/, "") : null] : dir == null ? [] : [join(slashes(dir), path), dir ? join("", path) : null];
   return all.filter((c): c is string => !!c);
 }
 
-function resolveFile(spec: string, dir: string | null, index: FileIndex, root: string, dirs = false, rootToo = true): Target | null {
+function resolveFile(spec: string, dir: string | null, index: FileIndex, root: string): Target | null {
   const { path: raw, line, column } = splitPosition(spec);
-  const path = slashes(raw);
-  if (dirs && SHORTENED.test(path)) {
-    const found = rootToo ? endingWith(index.files, path.replace(SHORTENED, "")) : null;
-    return found ? { path: found, line, column } : null;
-  }
-  const paths = candidates(path, dir, root, rootToo);
-  const found = firstIn(index.files, paths);
-  if (found) return { path: found, line, column };
-  const folder = dirs && !line ? firstIn(folders(index), paths) : null;
-  return folder ? { path: folder, dir: true } : null;
-}
-
-const folderSets = new WeakMap<FileIndex, Set<string>>();
-
-/** The folders the index's files are in, worked out on first use: only terminal links ask. */
-export function folders(index: FileIndex): ReadonlySet<string> {
-  let dirs = folderSets.get(index);
-  if (dirs) return dirs;
-  folderSets.set(index, (dirs = new Set()));
-  for (const f of index.files) for (let d = dirname(f); d && !dirs.has(d); d = dirname(d)) dirs.add(d);
-  return dirs;
-}
-
-/**
- * `paths` found on disk in another case than the index has them (APFS doesn't mind, and the tabs
- * would open the file twice), by their lowercase: the index's spelling. One pass over the index.
- */
-export function indexCase(paths: string[], index: FileIndex): Map<string, string> {
-  const want = new Set(paths.map((p) => p.toLowerCase()));
-  const out = new Map<string, string>();
-  if (!want.size) return out;
-  for (const set of [index.files, folders(index)]) for (const f of set) if (want.has(f.toLowerCase())) out.set(f.toLowerCase(), f);
-  return out;
-}
-
-/** The one file whose path ends in `tail`; null for none, or more than one. */
-function endingWith(files: ReadonlySet<string>, tail: string): string | null {
-  let hit: string | null = null;
-  for (const f of files) {
-    if (f !== tail && !f.endsWith(`/${tail}`)) continue;
-    if (hit) return null;
-    hit = f;
-  }
-  return hit;
-}
-
-/**
- * For a terminal link the index doesn't have (an ignored file or folder): the repo paths it may
- * be, to ask the disk about, nearest first. None for a URL or a shortened path.
- */
-export function diskCandidates(link: Link, cwd: string | null, root: string, rootToo = true): string[] {
-  const path = slashes(splitPosition(link.spec).path);
-  // Digits and slashes are a date or a fraction (2026/09/27, 3/4), not worth asking about.
-  return link.kind !== "file" || SHORTENED.test(path) ? [] : candidates(path, cwd, root, rootToo).filter((c) => !/^[\d/]+$/.test(c));
-}
-
-/** A terminal link's target at `path`, found on disk as `kind`; a folder with a line isn't one. */
-export function diskTarget(spec: string, path: string, kind: "file" | "dir"): Target | null {
-  const { line, column } = splitPosition(spec);
-  return kind === "file" ? { path, line, column } : line ? null : { path, dir: true };
+  const found = firstIn(index.files, candidates(slashes(raw), dir, root));
+  return found ? { path: found, line, column } : null;
 }
 
 function resolvePath(link: Link, from: string, index: FileIndex, aliases: Alias[]): string | null {

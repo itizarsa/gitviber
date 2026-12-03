@@ -1,4 +1,4 @@
-import { Baby, Bug, CodeXml, LoaderCircle, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
+import { Baby, Bug, CodeXml, Copy, LoaderCircle, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
 import { useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { PageFind } from "@/components/FindBox";
@@ -16,8 +16,7 @@ import { cn } from "@/lib/utils";
 import { Mermaid } from "@/features/viewer/markdown/Mermaid";
 import { type Annotations, type ListFile, useStackedFiles } from "@/features/viewer/StackedFiles";
 import { useFixedFiles } from "@/features/viewer/fixedFiles";
-import type { Ask } from "./askAgent";
-import { AskAgentButton } from "./AskAgentButton";
+import { type Ask, copyAsPrompt } from "./askAgent";
 import { cancelGuide, cancelRisks, findRisks, generateGuide, guideId, markDone, useGuide, useRisks } from "./guides";
 import { guideCopy } from "./guideCopy";
 import { GuideRisks, RisksRun } from "./GuideRisks";
@@ -43,17 +42,15 @@ interface Props {
   sel: GuideSelection;
   status: RepoStatus | null;
   revision: number;
-  viewed: (sel: Selection) => boolean;
-  toggleViewed: (sel: Selection) => void;
   onOpen: (s: Selection, pin?: boolean) => void;
 }
 
 /**
  * A commit, or a run of commits, explained by the user's agent CLI, kept once written: an overview and a
  * diagram of the changed parts, then a row a section in reading order, its prose beside its files'
- * diffs (a stacked diff, drawn only near the screen), each with a reviewed mark.
+ * diffs (a stacked diff, drawn only near the screen).
  */
-export function GuideView({ sel, status, revision, viewed, toggleViewed, onOpen }: Props) {
+export function GuideView({ sel, status, revision, onOpen }: Props) {
   const settings = useSettings();
   const program = programOf(reviewAgent(settings).command);
   const root = status?.root ?? "";
@@ -128,13 +125,10 @@ export function GuideView({ sel, status, revision, viewed, toggleViewed, onOpen 
     setPicked(f);
   };
 
-  const isViewed = (f: ListFile) => viewed(f);
   const { scroller, block } = useStackedFiles({
     root,
     status,
     revision,
-    viewed: isViewed,
-    toggleViewed,
     // A range's files take no notes, as in Open All; a commit's are marked as on it.
     notes: sel.of === "commit" && byPath.size ? { at: `commit ${sel.commit.shortSha}` } : null,
     onOpen,
@@ -193,11 +187,10 @@ export function GuideView({ sel, status, revision, viewed, toggleViewed, onOpen 
       running={findingRisks}
       onFind={find}
       onGo={goToRisk}
-      action={(r) => <AskAgentButton root={root} ask={() => askOf(found, { risk: r })} label="Send to Agent" what="this risk" question={false} />}
+      action={(r) => <CopyPrompt ask={() => askOf(found, { risk: r })} />}
     />
   );
   const done = guide && saved ? guide.sections.filter((_, i) => saved.done.includes(i)).length : 0;
-  const filesViewed = [...byPath.values()].filter(isViewed).length;
   const drawn = !!guide && (guide.models.length > 0 || guide.flows.length > 0 || !!guide.diagram);
   // Before and after differ only when the change adds or removes a part (or a call between them).
   const parts = guide && partCounts(guide);
@@ -209,7 +202,7 @@ export function GuideView({ sel, status, revision, viewed, toggleViewed, onOpen 
   const focus = { n: drawn ? focused : null, set: setFocused };
   // The left column: the sections, each with its files' tree; files no section placed under Other changes.
   const tree = (paths: string[] | undefined) =>
-    paths?.length ? <GuideFiles files={paths.flatMap((p) => byPath.get(p) ?? [])} viewed={isViewed} onGo={goToFile} /> : undefined;
+    paths?.length ? <GuideFiles files={paths.flatMap((p) => byPath.get(p) ?? [])} onGo={goToFile} /> : undefined;
   const navItems = [
     ...shown.map((i) => ({ ...i, files: tree(placed?.shown[i.n - 1]) })),
     ...(placed?.rest.length && !filtered ? [{ n: 0, section: OTHER, done: false, files: tree(placed.rest) }] : []),
@@ -225,7 +218,7 @@ export function GuideView({ sel, status, revision, viewed, toggleViewed, onOpen 
         <header className="mb-5">
           <div className="flex items-start gap-3">
             <h1 className="min-w-0 flex-1 text-[20px] leading-snug font-semibold select-text">{guide?.title || copy.title}</h1>
-            {saved && <AskAgentButton root={root} ask={() => askOf(saved, null)} what="this review" />}
+            {saved && <CopyPrompt ask={() => askOf(saved, null)} />}
             {!risksOf.saved && !findingRisks && (
               <Button size="sm" variant="secondary" onClick={find}>
                 <Bug /> Find Risks
@@ -268,11 +261,6 @@ export function GuideView({ sel, status, revision, viewed, toggleViewed, onOpen 
             {guide && guide.sections.length > 0 && (
               <span>
                 · <Count n={done} of={guide.sections.length} /> sections reviewed
-              </span>
-            )}
-            {byPath.size > 0 && (
-              <span>
-                · <Count n={filesViewed} of={byPath.size} /> files viewed
               </span>
             )}
             {style === "plain" && saved && <span>· Plain words</span>}
@@ -399,7 +387,7 @@ export function GuideView({ sel, status, revision, viewed, toggleViewed, onOpen 
                   files={diffs(placed?.shown[n - 1])}
                   named={placed?.named[n - 1]}
                   onSection={goTo}
-                  action={<AskAgentButton root={root} ask={() => askOf(saved, { section, n, total: guide.sections.length })} what="this section" />}
+                  action={<CopyPrompt ask={() => askOf(saved, { section, n, total: guide.sections.length })} />}
                 />
               ))}
               {filtered && !shown.length && (
@@ -424,5 +412,14 @@ function Count({ n, of }: { n: number; of: number }) {
     <>
       <span className={cn("font-semibold", n === of ? "text-added" : "text-foreground")}>{n}</span> / {of}
     </>
+  );
+}
+
+/** Puts part of the explanation on the clipboard as a prompt for the user's agent. `ask` is read on click. */
+function CopyPrompt({ ask }: { ask: () => Ask }) {
+  return (
+    <Button size="sm" variant="secondary" className="shrink-0" onClick={() => copyAsPrompt(ask())}>
+      <Copy /> Copy as Prompt
+    </Button>
   );
 }

@@ -1,10 +1,9 @@
-import { ArrowDown, ArrowUp, Check, Columns2, Contrast, Eye, FileCode2, FoldVertical, GitCompareArrows, Rows2, Space, UserSearch } from "lucide-react";
+import { ArrowDown, ArrowUp, Columns2, Contrast, Eye, FileCode2, FoldVertical, GitCompareArrows, Rows2, Space, UserSearch } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Segmented } from "@/components/ui/segmented";
 import { Tip } from "@/components/ui/tooltip";
-import { api, type Branch, errorMessage, type FileChange, type RepoStatus } from "@/lib/api";
-import { withNetActivity } from "@/lib/repo/netActivity";
+import { type Branch, errorMessage, type FileChange, type RepoStatus } from "@/lib/api";
 import { onReveal, revealWaits } from "@/lib/editor/reveal";
 import { editedText, saveEdit, useEdited } from "@/lib/editor/edits";
 import { keepsLineEndings } from "@/lib/editor/lineEndings";
@@ -12,10 +11,8 @@ import { type Selection, selectionPath } from "@/lib/repo/selection";
 import { bindingsFor, type CommandId, formatChord, useCommands, useShortcut } from "@/lib/commands/keybindings";
 import { diffWhitespace, updateSettings, useSettings } from "@/lib/settings";
 import { FIT, type Zoom } from "@/lib/ui/svg";
-import { toast } from "@/lib/app/toast";
 import { cn } from "@/lib/utils";
 import { type CodeViewHandle, MonacoView } from "./MonacoView";
-import { ConflictView } from "./ConflictView";
 import { isImageChange, isSvg, MediaView, mediaKind, SvgView } from "./MediaView";
 import { ImageOverlay, type Overlaid, SvgOverlay } from "./ImageCompare";
 import { isMarkdown, MarkdownView } from "./MarkdownView";
@@ -44,8 +41,6 @@ interface ViewerProps {
   /** The branches and tags the Compare screen picks its sides from. */
   branches: Branch[];
   revision: number;
-  viewed: (sel: Selection) => boolean;
-  toggleViewed: (sel: Selection) => void;
   onActivate: (key: string) => void;
   onClose: (key: string) => void;
   onCloseTabs: (keys: string[]) => void;
@@ -59,8 +54,6 @@ interface ViewerProps {
   onRevealInExplorer: (path: string) => void;
   /** Blame's link: a commit in History, with `path` (its name in that commit) open. */
   onShowCommit: (sha: string, path: string) => void;
-  /** Reads the repo's status again, after staging lines here. */
-  refresh: () => unknown;
 }
 
 export function Viewer(props: ViewerProps) {
@@ -72,18 +65,12 @@ export function Viewer(props: ViewerProps) {
         // A render error in one file's view stays in that tab instead of blanking the app.
         <ErrorBoundary key={active.key} fallback={(e) => <Placeholder title="This view crashed" detail={errorMessage(e)} />}>
           {active.sel.kind === "conflict" ? (
-            <ConflictView
-              file={active.sel.file}
-              root={props.status?.root ?? ""}
-              branch={props.status?.branch ?? null}
-              conflicted={props.status?.conflicted.map((f) => f.path) ?? []}
-              operation={props.status?.operation ?? null}
-              revision={props.revision}
-            />
+            // The file as git left it, conflict markers and all.
+            <Pane tab={active} sel={{ kind: "file", path: active.sel.file.path }} {...props} />
           ) : active.sel.kind === "changes" ? (
             <AllChanges changes={active.sel} {...props} />
           ) : active.sel.kind === "compare" ? (
-            <CompareView sel={active.sel} branches={props.branches} status={props.status} onChange={props.onOpen} onOpen={props.onOpen} refresh={props.refresh} />
+            <CompareView sel={active.sel} branches={props.branches} status={props.status} onChange={props.onOpen} onOpen={props.onOpen} />
           ) : active.sel.kind === "guide" ? (
             <GuideView sel={active.sel} {...props} />
           ) : (
@@ -107,7 +94,7 @@ function findChange(status: RepoStatus | null, path: string): Selection | null {
   return staged ? { kind: "staged", file: staged } : null;
 }
 
-function Pane({ tab, sel, status, revision, viewed, toggleViewed, onOpen, onShowCommit, refresh }: ViewerProps & { tab: Tab; sel: FileSelection }) {
+function Pane({ tab, sel, status, revision, onOpen, onShowCommit }: ViewerProps & { tab: Tab; sel: FileSelection }) {
   const s = useSettings();
   const { pair, error } = usePair(sel, revision, diffWhitespace(s));
   const view = useRef<CodeViewHandle>(null);
@@ -161,9 +148,6 @@ function Pane({ tab, sel, status, revision, viewed, toggleViewed, onOpen, onShow
     "file.save": dirty ? () => void saveEdit(selectionPath(sel)) : undefined,
     "diff.nextChange": diff ? () => view.current?.next() : undefined,
     "diff.prevChange": diff ? () => view.current?.prev() : undefined,
-    "diff.stageChange": code && sel.kind === "unstaged" ? () => view.current?.lineAction("stage") : undefined,
-    "diff.unstageChange": code && sel.kind === "staged" ? () => view.current?.lineAction("unstage") : undefined,
-    "diff.discardChange": code && sel.kind === "unstaged" ? () => view.current?.lineAction("discard") : undefined,
     "review.addNote": code && notes ? () => view.current?.addNote() : undefined,
   });
 
@@ -255,18 +239,6 @@ function Pane({ tab, sel, status, revision, viewed, toggleViewed, onOpen, onShow
               <FileCode2 /> Open file
             </Button>
           )}
-          {(sel.kind === "unstaged" || sel.kind === "staged" || (sel.kind === "branch" && !sel.fixed)) && (
-            <Tip label={sel.kind === "staged" ? "Unstage" : viewed(sel) ? "Mark as not viewed" : "Mark as viewed"}>
-              <Button
-                variant={viewed(sel) ? "default" : "secondary"}
-                size="sm"
-                onClick={() => toggleViewed(sel)}
-                className={cn(viewed(sel) && "bg-added-fill text-on-status hover:bg-added-fill/85 focus-visible:bg-added-fill/85")}
-              >
-                <Check /> Viewed
-              </Button>
-            </Tip>
-          )}
           {/* Last, so it stays put while the buttons before it change with the mode. */}
           {(markdown || svg) && (
             <div className="ml-1">
@@ -286,10 +258,7 @@ function Pane({ tab, sel, status, revision, viewed, toggleViewed, onOpen, onShow
         {error ? (
           <Placeholder title="Could not load" detail={error} />
         ) : special ? (
-          <Placeholder
-            title={special}
-            action={pair && (pair.modified.lfsMissing || pair.original.lfsMissing) ? { label: "Download with Git LFS", run: () => downloadLfs(selectionPath(sel), refresh) } : undefined}
-          />
+          <Placeholder title={special} />
         ) : rendered && svg ? (
           pair &&
           (overlaid ? (
@@ -328,13 +297,6 @@ function Pane({ tab, sel, status, revision, viewed, toggleViewed, onOpen, onShow
               blameColumn={!!s.blame && isFile && !blame?.unavailable}
               onBlameClick={(c) => onShowCommit(c.sha, c.path)}
               links={linkSides(sel, revision)}
-              staging={
-                sel.kind === "unstaged" || sel.kind === "staged"
-                  ? { kind: sel.kind, oldPath: sel.file.oldPath, refresh }
-                  : sel.kind === "commit"
-                    ? { kind: "commit", sha: sel.commit.sha, oldPath: sel.file.oldPath, refresh }
-                    : null
-              }
               notes={notes}
               editable={editable}
             />
@@ -358,7 +320,6 @@ function EmptyViewer({ hasTabs }: { hasTabs: boolean }) {
         <Kbd ids={["review.nextFile", "review.prevFile"]} /> <span>Next / previous file</span>
         <Kbd ids={["diff.nextChange", "diff.prevChange"]} /> <span>Next / previous change</span>
         <Kbd ids={["diff.toggleSplit", "diff.toggleCollapse", "editor.toggleWrap"]} /> <span>Split · Collapse · Wrap</span>
-        <Kbd ids={["review.toggleViewed"]} /> <span>Mark file viewed</span>
         <Kbd ids={["view.zoomIn", "view.zoomOut"]} /> <span>Zoom</span>
         <Kbd ids={["workbench.openSettings"]} /> <span>Settings & shortcuts</span>
       </div>
@@ -375,17 +336,6 @@ function Kbd({ ids }: { ids: CommandId[] }) {
     .map(formatChord)
     .join(" ");
   return <span className="text-right font-mono text-muted-foreground">{k}</span>;
-}
-
-/** A Git LFS file's object, fetched as a network command the top bar shows. */
-async function downloadLfs(path: string, refresh: () => unknown) {
-  try {
-    await withNetActivity("Download LFS file", (op) => api.lfsPull(path, op));
-    toast("success", `Downloaded ${path}`);
-  } catch (e) {
-    toast("error", "Could not download the LFS file", errorMessage(e));
-  }
-  await refresh();
 }
 
 /** Unified / split for diffs; a before/after preview stacks or sits side by side to match. */

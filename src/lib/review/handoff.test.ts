@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Commit } from "../api/index.ts";
 import type { GuideSelection } from "../repo/selection.ts";
 import type { Guide, GuideSection } from "./guide.ts";
-import { handoffContext, type HandoffInput, handoffName, isCheckedOut, placedIn, riskPrompt, worktreeAt } from "./handoff.ts";
+import { handoffContext, type HandoffInput, isCheckedOut, riskPrompt } from "./handoff.ts";
 import type { Risk } from "./risks.ts";
 
 const BASE = "1111111aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -85,31 +85,6 @@ test("checked out only while HEAD is the change's head", () => {
   assert.equal(isCheckedOut("2222222", HEAD), true);
   assert.equal(isCheckedOut("3333333", HEAD), false);
   assert.equal(isCheckedOut(undefined, HEAD), false);
-});
-
-test("the worktree a change's head is checked out in: the current one first, never a bare or pruned one", () => {
-  const w = (path: string, head: string | null, extra = {}) => ({ path, head, current: false, bare: false, prunable: false, ...extra });
-  assert.equal(worktreeAt([w("/main", "1111111"), w("/pr-42", "2222222")], HEAD)?.path, "/pr-42");
-  assert.equal(worktreeAt([w("/a", "2222222"), w("/here", "2222222", { current: true })], HEAD)?.path, "/here");
-  assert.equal(worktreeAt([w("/gone", "2222222", { prunable: true }), w("/bare", "2222222", { bare: true }), w("/new", null)], HEAD), null);
-});
-
-test("a hand-off not checked out where it was asked goes to the worktree that has it, as it is there", () => {
-  const w = (path: string, head: string) => ({ path, head, current: false, bare: false, prunable: false });
-  const away = input({ sel: SELS.commit, checkedOut: false });
-  const there = placedIn(away, [w("/main", "1111111"), w("/pr-42", "2222222")]);
-  assert.equal(there.path, "/pr-42");
-  assert.equal(there.a.checkedOut, true);
-  assert.deepEqual(placedIn(away, [w("/main", "1111111")]), { path: null, a: away });
-  // Checked out where it was asked: it stays.
-  const here = input({});
-  assert.equal(placedIn(here, [w("/pr-42", "2222222")]).path, null);
-});
-
-test("the session's name says what's asked about", () => {
-  assert.equal(handoffName(SELS.commit, { section, n: 1, total: 2 }), "Review: 2222222 · Retry helper");
-  assert.equal(handoffName(SELS.commit, null), "Review: 2222222");
-  assert.equal(handoffName(SELS.commits, { risk }), "Risk: 3 commits · Retries forever");
 });
 
 test("a risk is only fixed where the change is checked out", () => {

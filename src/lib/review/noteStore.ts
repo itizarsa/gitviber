@@ -39,8 +39,6 @@ export function subscribeNotes(l: () => void) {
   return () => void listeners.delete(l);
 }
 export const useNotes = () => useSyncExternalStore(subscribeNotes, getNotes);
-/** The worktree the notes are of, for sending them to its terminal. */
-export const notesRoot = () => root;
 
 export function addNote(note: Omit<ReviewNote, "id">) {
   set([...notes, { ...note, id: crypto.randomUUID() }]);

@@ -1,6 +1,5 @@
 //! Building and running git commands: the environment every call gets, and the repo root.
 
-use crate::network::{self, Net};
 use crate::process::{exec, search_path};
 use std::cell::Cell;
 use std::path::Path;
@@ -110,24 +109,6 @@ pub(crate) fn run_with(
         ok_codes,
         input,
         read_timeout(),
-    )
-}
-
-/// Fetch, pull, push and clone: with progress, stoppable, and timed out only when silent.
-pub(crate) fn run_network(repo: &Path, args: &[&str], net: &Net) -> Result<Vec<u8>, String> {
-    let mut args = args.to_vec();
-    // Without a terminal git reports no progress unless asked.
-    args.insert(1, "--progress");
-    // A pull's merge or rebase starts once its fetch has written FETCH_HEAD.
-    let fetch_head = (args[0] == "pull")
-        .then(|| run_text(repo, &["rev-parse", "--git-path", "FETCH_HEAD"]).ok())
-        .flatten()
-        .map(|p| repo.join(p.trim()));
-    network::run(
-        command(repo, &args),
-        &format!("git {}", args[0]),
-        net,
-        fetch_head.as_deref(),
     )
 }
 

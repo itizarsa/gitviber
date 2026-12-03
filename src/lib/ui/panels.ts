@@ -1,14 +1,14 @@
 /**
  * Keyboard focus across the workspace's panels, as in VS Code: each is an element marked
- * `data-panel`. Focusing one lands on its list's current row, the code view's editor, or the
- * active terminal, else on the panel itself (it takes focus, so F6 and Esc still know where it is).
+ * `data-panel`. Focusing one lands on its list's current row or the code view's editor, else on
+ * the panel itself (it takes focus, so F6 and Esc still know where it is).
  */
-export type Panel = "git" | "code" | "explorer" | "terminal";
+export type Panel = "git" | "code" | "explorer";
 
 /** F6 order. */
-export const PANELS: Panel[] = ["git", "code", "explorer", "terminal"];
+export const PANELS: Panel[] = ["git", "code", "explorer"];
 
-// Named ones only: react-resizable-panels marks its own panels data-panel="true", and the terminal's splits are those.
+// Named ones only: react-resizable-panels marks its own panels data-panel="true".
 const PANEL_SELECTOR = PANELS.map((p) => `[data-panel="${p}"]`).join(",");
 const panelOf = (el: Element | null) => (el?.closest<HTMLElement>(PANEL_SELECTOR)?.dataset.panel as Panel | undefined) ?? null;
 const panelEl = (p: Panel) => document.querySelector<HTMLElement>(`[data-panel="${p}"]`);
@@ -40,12 +40,6 @@ export function setCodeEditor(fn: () => void) {
   };
 }
 
-// The terminal's focused pane (terminals.ts registers it): lists importing this don't load xterm.
-let focusTerminal: (() => void) | null = null;
-export function setTerminalFocus(fn: () => void) {
-  focusTerminal = fn;
-}
-
 /** A new file in the code view takes focus when the view had it: its panel does, or it was lost from there. */
 export const codeWantsFocus = () => (lost() ? last === "code" : document.activeElement === panelEl("code"));
 
@@ -53,9 +47,8 @@ export const codeWantsFocus = () => (lost() ? last === "code" : document.activeE
 export function focusPanel(p: Panel): boolean {
   const el = panelEl(p);
   if (!el || !el.offsetWidth || !el.offsetHeight) return false;
-  if (p === "terminal") focusTerminal?.();
   // Without an editor, a view's scroller (a PR, an issue, Markdown), so the keys scroll it.
-  else if (p === "code") (focusEditor ?? (() => (el.querySelector<HTMLElement>("[data-code-scroll]") ?? el).focus()))();
+  if (p === "code") (focusEditor ?? (() => (el.querySelector<HTMLElement>("[data-code-scroll]") ?? el).focus()))();
   // A list's one tab stop (useListNav, the Changes list), the explorer's tree; not in a view hidden
   // behind the one showing (the explorer's files and search).
   else {

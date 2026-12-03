@@ -15,7 +15,6 @@ export const COMMANDS = [
   // Holding ⌘ alone shows it too (ShortcutOverlay).
   { id: "workbench.shortcutOverlay", title: "Show Shortcut Overlay", category: "General", keys: ["cmd+/"] },
   { id: "file.openRepo", title: "Open Repository", category: "General", keys: ["cmd+o"] },
-  // Not ⌘R: a reload ends every terminal (pty.rs kill_all), and in the terminal ⌘R names a pane.
   { id: "window.reload", title: "Reload Window", category: "General", keys: ["shift+cmd+r"] },
   // The file watcher refreshes on its own; this is for changes it can't see.
   { id: "repo.refresh", title: "Refresh", category: "General", keys: [] },
@@ -60,14 +59,13 @@ export const COMMANDS = [
   { id: "tab.goto7", title: "Go to Tab 7", category: "Tabs", keys: ["cmd+7"] },
   { id: "tab.goto8", title: "Go to Tab 8", category: "Tabs", keys: ["cmd+8"] },
   { id: "tab.last", title: "Go to Last Tab", category: "Tabs", keys: ["cmd+9"] },
-  // ⌘←/⌘→ skip text fields and the terminal (see runsWhileTyping); ⇧⌘] shows in the menu as it works everywhere.
+  // ⌘←/⌘→ skip text fields (see runsWhileTyping); ⇧⌘] shows in the menu as it works everywhere.
   { id: "tab.next", title: "Next Tab", category: "Tabs", keys: ["shift+cmd+]", "cmd+right", "ctrl+tab"] },
   { id: "tab.prev", title: "Previous Tab", category: "Tabs", keys: ["shift+cmd+[", "cmd+left", "ctrl+shift+tab"] },
   { id: "tab.moveLeft", title: "Move Tab Left", category: "Tabs", keys: ["alt+left"], local: "the tab strip" },
   { id: "tab.moveRight", title: "Move Tab Right", category: "Tabs", keys: ["alt+right"], local: "the tab strip" },
   { id: "review.nextFile", title: "Next Changed File", category: "Review", keys: ["j"] },
   { id: "review.prevFile", title: "Previous Changed File", category: "Review", keys: ["k"] },
-  { id: "review.toggleViewed", title: "Toggle File Viewed", category: "Review", keys: ["v"] },
   // Changes then lists the branch's commits and uncommitted work since it left the default branch.
   { id: "review.branch", title: "Review Branch Against Base", category: "Review", keys: [] },
   // Every file of a Changes list in one scroll (the branch's while Changes reviews it).
@@ -80,16 +78,8 @@ export const COMMANDS = [
   // On the selected lines of the diff or file on show, else the cursor's (lib/review/notes).
   { id: "review.addNote", title: "Add Review Note", category: "Review", keys: ["c"] },
   { id: "review.copyNotes", title: "Copy Review Notes as Prompt", category: "Review", keys: [] },
-  { id: "review.sendNotes", title: "Send Review Notes to Terminal", category: "Review", keys: [] },
   { id: "diff.nextChange", title: "Next Change", category: "Diff", keys: ["f7", "alt+down"] },
   { id: "diff.prevChange", title: "Previous Change", category: "Diff", keys: ["shift+f7", "alt+up"] },
-  // The selected lines, else the change at the cursor (which Next / Previous Change put there). VS Code
-  // has ⌘K ⌘⌥S and ⌘K ⌘N: with no two-key chords here, their second key. Its ⌘K ⌘R is Monaco's ⌥⌘R
-  // (Toggle Regex in Find) and ⌘R, Reload Window's until it moved to ⇧⌘R, names a terminal pane, so
-  // discard is ⌘⌫ (the file's) with ⇧. Not from text fields.
-  { id: "diff.stageChange", title: "Stage Change or Selected Lines", category: "Diff", keys: ["alt+cmd+s"], outsideText: true, noRepeat: true },
-  { id: "diff.unstageChange", title: "Unstage Change or Selected Lines", category: "Diff", keys: ["alt+cmd+n"], outsideText: true, noRepeat: true },
-  { id: "diff.discardChange", title: "Discard Change or Selected Lines", category: "Diff", keys: ["shift+cmd+backspace"], outsideText: true, noRepeat: true },
   { id: "diff.toggleSplit", title: "Toggle Unified / Split", category: "Diff", keys: ["alt+s"] },
   { id: "diff.toggleCollapse", title: "Toggle Collapse Unchanged", category: "Diff", keys: ["alt+c"] },
   { id: "diff.toggleWhitespace", title: "Toggle Ignore Whitespace", category: "Diff", keys: ["alt+w"] },
@@ -109,72 +99,16 @@ export const COMMANDS = [
   { id: "media.zoomIn", title: "Zoom In Image", category: "Editor", keys: ["=", "shift+="], local: "the image view" },
   { id: "media.zoomOut", title: "Zoom Out Image", category: "Editor", keys: ["-"], local: "the image view" },
   { id: "media.fit", title: "Fit Image", category: "Editor", keys: ["0"], local: "the image view" },
-  // ⌃` as in VS Code, ⌘J as its panel toggle.
-  { id: "terminal.toggle", title: "Toggle Terminal", category: "Terminal", keys: ["cmd+j", "ctrl+`"] },
-  { id: "terminal.newInProject", title: "New Terminal in Project…", category: "Terminal", keys: [] },
-  // The ones below it only run in the terminal.
-  { id: "terminal.new", title: "New Terminal", category: "Terminal", keys: ["cmd+t"] },
-  // The id is from when it only split right; kept so a user's binding for it still applies.
-  { id: "terminal.split", title: "Split Terminal Right", category: "Terminal", keys: ["cmd+d"], local: "the terminal", noRepeat: true },
-  // ⇧⌘D as in iTerm2, Ghostty and cmux.
-  { id: "terminal.splitDown", title: "Split Terminal Down", category: "Terminal", keys: ["shift+cmd+d"], local: "the terminal", noRepeat: true },
-  { id: "terminal.clear", title: "Clear Terminal", category: "Terminal", keys: ["cmd+k"], local: "the terminal" },
-  { id: "terminal.close", title: "Close Terminal Pane", category: "Terminal", keys: ["cmd+w"], local: "the terminal" },
-  // ⇧⌘←/→ page through the panes by their numbers, wrapping; ⌥⌘arrows go by side, as in cmux.
-  { id: "terminal.prevPane", title: "Previous Terminal Pane", category: "Terminal", keys: ["shift+cmd+left"], local: "the terminal" },
-  { id: "terminal.nextPane", title: "Next Terminal Pane", category: "Terminal", keys: ["shift+cmd+right"], local: "the terminal" },
-  { id: "terminal.focusLeft", title: "Focus Terminal Pane Left", category: "Terminal", keys: ["alt+cmd+left"], local: "the terminal" },
-  { id: "terminal.focusRight", title: "Focus Terminal Pane Right", category: "Terminal", keys: ["alt+cmd+right"], local: "the terminal" },
-  { id: "terminal.focusUp", title: "Focus Terminal Pane Above", category: "Terminal", keys: ["shift+cmd+up", "alt+cmd+up"], local: "the terminal" },
-  { id: "terminal.focusDown", title: "Focus Terminal Pane Below", category: "Terminal", keys: ["shift+cmd+down", "alt+cmd+down"], local: "the terminal" },
-  // Esc stays the program's (Claude Code, vim).
-  { id: "terminal.toggleMaximize", title: "Maximize Terminal", category: "Terminal", keys: ["cmd+enter"], local: "the terminal", noRepeat: true },
-  // ⇧⌘↵ as in cmux and Ghostty (Ctrl+Shift+Enter on Linux there).
-  { id: "terminal.zoomPane", title: "Zoom Terminal Pane", category: "Terminal", keys: ["shift+cmd+enter"], local: "the terminal", noRepeat: true },
-  // Only a split's panes show a name; the tab shows the repo and branch.
-  // Every split of the open tab at even sizes; one split's divider does it with a double-click.
-  { id: "terminal.equalizePanes", title: "Equalize Terminal Panes", category: "Terminal", keys: [] },
-  { id: "terminal.renamePane", title: "Rename Terminal Pane", category: "Terminal", keys: ["cmd+r"], local: "the terminal" },
-  // The window's zoom keys size the terminal's font while it has focus, as in terminal apps.
-  { id: "terminal.fontZoomIn", title: "Increase Terminal Font Size", category: "Terminal", keys: ["cmd+=", "shift+cmd+="], local: "the terminal" },
-  { id: "terminal.fontZoomOut", title: "Decrease Terminal Font Size", category: "Terminal", keys: ["cmd+-"], local: "the terminal" },
-  { id: "terminal.fontZoomReset", title: "Reset Terminal Font Size", category: "Terminal", keys: ["cmd+0"], local: "the terminal" },
-  // The prompts shell integration marks, as in VS Code; a full-screen program keeps the keys.
-  { id: "terminal.prevCommand", title: "Scroll to Previous Command", category: "Terminal", keys: ["cmd+up"], local: "the terminal" },
-  { id: "terminal.nextCommand", title: "Scroll to Next Command", category: "Terminal", keys: ["cmd+down"], local: "the terminal" },
-  // WezTerm's QuickSelect key, Ctrl+Shift+Space on every platform (kitty's hints are Ctrl+Shift+E, the explorer's here).
-  { id: "terminal.hints", title: "Show Link Hints", category: "Terminal", keys: ["ctrl+shift+space"], local: "the terminal", noRepeat: true },
   { id: "explorer.rename", title: "Rename File", category: "Explorer", keys: ["f2"], local: "the explorer" },
   { id: "explorer.delete", title: "Delete File", category: "Explorer", keys: ["cmd+backspace"], local: "the explorer" },
-  { id: "git.switchBranch", title: "Switch Branch", category: "Git", keys: [] },
-  { id: "git.newBranch", title: "New Branch", category: "Git", keys: [] },
   // The Compare screen: any two branches, tags or commits against each other.
   { id: "git.compareBranches", title: "Compare Branches…", category: "Git", keys: [] },
   { id: "git.switchWorktree", title: "Switch Worktree", category: "Git", keys: [] },
-  { id: "git.newWorktree", title: "New Worktree", category: "Git", keys: [] },
-  // GitHub Desktop's keys with ⌃ added: ⇧⌘T, ⇧⌘P and ⌘P reopen a tab, open the palette and a file here.
-  { id: "git.fetch", title: "Fetch", category: "Git", keys: ["ctrl+shift+cmd+t"] },
-  { id: "git.pull", title: "Pull", category: "Git", keys: ["ctrl+shift+cmd+p"] },
-  { id: "git.push", title: "Push", category: "Git", keys: ["ctrl+cmd+p"] },
-  // VS Code's Sync Changes: what the remote has, then what's here.
-  { id: "git.sync", title: "Sync (Pull, then Push)", category: "Git", keys: [] },
-  // A patch from Copy as Patch, a mail or a chat: previewed first, then applied to the working tree.
-  // These act on the file open in the viewer. Discard asks first; ⌘⌫ stays line delete in text.
-  // A held S would stage file after file as the open one moves on.
-  { id: "git.toggleStage", title: "Stage / Unstage Changes", category: "Git", keys: ["s"], noRepeat: true },
-  { id: "git.discard", title: "Discard Changes", category: "Git", keys: ["cmd+backspace"], outsideText: true },
   // Local: only `local` listens for it.
-  { id: "git.renameBranch", title: "Rename Branch", category: "Git", keys: ["f2"], local: "the branch picker" },
   { id: "git.selectAllChanges", title: "Select All Changes", category: "Git", keys: ["cmd+a"], local: "the changes list" },
-  { id: "git.createTag", title: "Create Tag", category: "Git", keys: ["cmd+enter", "ctrl+enter"], local: "the tag message" },
   // Where "/" takes ⇧ (Turkish, German ⇧7).
   { id: "history.find", title: "Find in History", category: "Git", keys: ["/", "shift+/"], local: "the history list" },
-  { id: "worktree.openTerminal", title: "Open Terminal in Worktree", category: "Git", keys: ["t"], local: "the worktree picker" },
-  { id: "worktree.merge", title: "Merge Worktree Branch", category: "Git", keys: ["m"], local: "the worktree picker" },
-  { id: "worktree.rename", title: "Rename Worktree", category: "Git", keys: ["f2"], local: "the worktree picker" },
-  { id: "worktree.remove", title: "Remove Worktree", category: "Git", keys: ["backspace", "delete"], local: "the worktree picker" },
   { id: "project.forget", title: "Remove from Projects", category: "General", keys: ["backspace", "delete"], local: "the project list" },
-  // Only while suggestions are set up in Settings.
 ] as const satisfies readonly {
   id: string;
   title: string;
@@ -332,7 +266,7 @@ export function commandFor(chord: string, overrides: Overrides): Command | undef
 }
 
 /**
- * Whether a chord still runs its command while focus is in a text field or the terminal. Letters
+ * Whether a chord still runs its command while focus is in a text field. Letters
  * and ⌥ chords type characters there, ⌃+letter edits the line (⌃A, ⌃K), and ⌘-arrows move the
  * cursor to the line's ends. Other ⌘ chords, ⌃ with anything else (⌃Tab, ⌃1) and F-keys are free.
  */
@@ -351,28 +285,6 @@ export function runsWhileTyping(chord: string, command: Command): boolean {
  */
 export function runsInEditor(chord: string, command: Command, typed?: string): boolean {
   return "inEditor" in command && /\b(alt|ctrl|cmd)\+/.test(chord) && !(typed && /^\p{Script=Latin}$/u.test(typed));
-}
-
-/**
- * Whether the terminal hands a chord to its command instead of the shell: the physical Ctrl with
- * anything but a letter (⌃Tab, ⌃1), which a shell would only read as a control code. Ctrl+letter
- * (⌃C, ⌃R) is always the shell's; Ctrl+Shift+letter is the app's.
- */
-export function takenFromTerminal(chord: string, command: Command): boolean {
-  const mods = chord.split("+");
-  const key = mods.pop()!;
-  const shellKey = /^[a-z]$/.test(key) && !mods.includes("shift");
-  return mods.includes("ctrl") && !shellKey && runsWhileTyping(chord, command);
-}
-
-/**
- * Whether a chord runs its command while the terminal has focus: only what the terminal doesn't
- * read itself, so a key never goes to both. That's ⌘ and what it hands over (takenFromTerminal).
- * F-keys stay the shell's: programs there use them (htop, mc).
- */
-export function runsInTerminal(chord: string, command: Command): boolean {
-  if (chord.split("+").includes("cmd")) return runsWhileTyping(chord, command);
-  return takenFromTerminal(chord, command);
 }
 
 const GLYPHS: Record<string, string> = {

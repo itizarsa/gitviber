@@ -132,9 +132,6 @@ fn branches_with_no_history_in_common_fall_back_to_the_plain_difference() {
     assert_eq!((c.ahead, c.behind), (1, 1));
     let two = compare(&r, "refs/heads/main", "refs/heads/lonely", false).unwrap();
     assert_eq!(names(&two), names(&c));
-
-    let check = merge_check(&r, "refs/heads/main").unwrap();
-    assert!(check.unrelated && check.incoming == 1);
 }
 
 #[test]
@@ -147,18 +144,12 @@ fn renames_binaries_and_modes_are_listed_as_a_commit_lists_them() {
     write_commit(&r, "img.bin", "x", "base");
     fs::write(r.join("img.bin"), [0u8, 159, 146, 150, 0, 1]).unwrap();
     stage(&r, &["img.bin".into()]).unwrap();
-    commit(&r, "binary", &CommitOptions::default(), &Net::default()).unwrap();
+    test_commit(&r, "binary").unwrap();
     run(&r, &["switch", "-q", "-c", "work"]).unwrap();
     run(&r, &["mv", "old name.txt", "new name.txt"]).unwrap();
     fs::write(r.join("img.bin"), [0u8, 1, 2, 3, 0, 9, 9]).unwrap();
     stage(&r, &["img.bin".into()]).unwrap();
-    commit(
-        &r,
-        "rename and rebinary",
-        &CommitOptions::default(),
-        &Net::default(),
-    )
-    .unwrap();
+    test_commit(&r, "rename and rebinary").unwrap();
 
     let c = compare(&r, "refs/heads/main", "refs/heads/work", true).unwrap();
     let renamed = c.files.iter().find(|f| f.status == "R").unwrap();
@@ -186,7 +177,7 @@ fn thousands_of_files_are_one_list() {
         fs::write(dir.join(format!("f{i}.txt")), format!("{i}\n")).unwrap();
     }
     run(&r, &["add", "-A"]).unwrap();
-    commit(&r, "many", &CommitOptions::default(), &Net::default()).unwrap();
+    test_commit(&r, "many").unwrap();
 
     let c = compare(&r, "refs/heads/main", "refs/heads/big", true).unwrap();
     assert_eq!(c.files.len(), 3000);
@@ -228,32 +219,4 @@ fn the_commits_between_are_newest_first_and_paged() {
     assert!(log_between(&r, "refs/heads/main", &feature, 0, 5).is_err());
     assert!(log_between(&r, &main, "HEAD", 0, 5).is_err());
     assert!(log_between(&r, &main, &format!("{feature}..{main}"), 0, 5).is_err());
-}
-
-#[test]
-fn a_merge_is_checked_before_it_is_made() {
-    let sb = Sandbox::new("cmp-merge");
-    let r = sb.path("r");
-    parted(&r);
-
-    // Clean: feature's two commits come in, nothing conflicts, and the check changes nothing.
-    let head = rev(&r, "HEAD");
-    let clean = merge_check(&r, "refs/heads/feature").unwrap();
-    assert_eq!((clean.incoming, clean.unrelated), (2, false));
-    assert_eq!(clean.conflicts, Some(vec![]));
-    assert_eq!(rev(&r, "HEAD"), head);
-    assert!(status(&r).unwrap().unstaged.is_empty());
-
-    // Both sides change a line of the same file.
-    write_commit(&r, "shared.txt", "one\nTWO\n", "main edits shared");
-    let conflicted = merge_check(&r, "refs/heads/feature").unwrap();
-    assert_eq!(conflicted.conflicts, Some(vec!["shared.txt".to_string()]));
-    assert_eq!(rev(&r, "HEAD"), rev(&r, "main"));
-
-    // Nothing to merge: already in HEAD, or HEAD itself.
-    let done = merge_check(&r, "HEAD").unwrap();
-    assert_eq!((done.incoming, done.conflicts), (0, Some(vec![])));
-    run(&r, &["branch", "behind", "main~1"]).unwrap();
-    assert_eq!(merge_check(&r, "refs/heads/behind").unwrap().incoming, 0);
-    assert!(merge_check(&r, "main").is_err());
 }

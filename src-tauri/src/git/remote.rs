@@ -1,99 +1,12 @@
 //! Remotes: listing and editing them, and their URLs.
 
-use super::{run, run_text, run_with, validate_remote_name, validate_url};
-use serde::Serialize;
+use super::run_text;
 use std::path::Path;
-
-#[derive(Serialize, Debug, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Remote {
-    pub name: String,
-    pub url: String,
-    /// Where pushes go when it isn't `url` (`remote.<name>.pushurl`).
-    pub push_url: Option<String>,
-}
-
-/// Every remote, as `git remote` lists them (by name), from one read of their config rather
-/// than two per remote.
-pub fn remote_list(repo: &Path) -> Result<Vec<Remote>, String> {
-    // 1: no remote.* key at all.
-    let raw = run_with(
-        repo,
-        &["config", "-z", "--get-regexp", r"^remote\."],
-        &[1],
-        None,
-    )?;
-    let mut list: Vec<Remote> = vec![];
-    for record in String::from_utf8_lossy(&raw).split('\0') {
-        let (key, value) = record.split_once('\n').unwrap_or((record, ""));
-        // remote.<name>.<key>, where the name may have dots; remote.pushDefault has none.
-        let Some((name, key)) = key.strip_prefix("remote.").and_then(|k| k.rsplit_once('.')) else {
-            continue;
-        };
-        let at = match list.iter().position(|r| r.name == name) {
-            Some(i) => i,
-            None => {
-                list.push(Remote {
-                    name: name.to_string(),
-                    url: String::new(),
-                    push_url: None,
-                });
-                list.len() - 1
-            }
-        };
-        // Last one wins, as with `git config --get`.
-        let value = value.trim();
-        match key {
-            "url" => list[at].url = value.to_string(),
-            "pushurl" => list[at].push_url = Some(value.to_string()).filter(|v| !v.is_empty()),
-            _ => {}
-        }
-    }
-    list.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(list)
-}
-
-pub fn remote_add(repo: &Path, name: &str, url: &str) -> Result<(), String> {
-    validate_remote_name(repo, name)?;
-    validate_url(url)?;
-    run(repo, &["remote", "add", "--", name, url.trim()]).map(|_| ())
-}
-
-/// Removes a remote, and with it its remote-tracking branches and the upstreams set to them.
-pub fn remote_remove(repo: &Path, name: &str) -> Result<(), String> {
-    validate_remote_name(repo, name)?;
-    run(repo, &["remote", "remove", name]).map(|_| ())
-}
-
-/// Renames a remote; its remote-tracking branches and upstreams follow.
-pub fn remote_rename(repo: &Path, name: &str, to: &str) -> Result<(), String> {
-    validate_remote_name(repo, name)?;
-    validate_remote_name(repo, to)?;
-    run(repo, &["remote", "rename", name, to]).map(|_| ())
-}
-
-pub fn remote_set_url(repo: &Path, name: &str, url: &str) -> Result<(), String> {
-    validate_remote_name(repo, name)?;
-    validate_url(url)?;
-    run(repo, &["remote", "set-url", "--", name, url.trim()]).map(|_| ())
-}
 
 /// Any remote-tracking branch of origin's: none means nothing is known to be on origin.
 pub(super) fn has_origin(repo: &Path) -> bool {
     run_text(repo, &["for-each-ref", "--count=1", "refs/remotes/origin"])
         .is_ok_and(|s| !s.trim().is_empty())
-}
-
-pub fn remote_url(repo: &Path, remote: &str) -> Option<String> {
-    run_text(repo, &["remote", "get-url", remote])
-        .ok()
-        .map(|s| s.trim().to_string())
-}
-
-pub fn remotes(repo: &Path) -> Vec<String> {
-    run_text(repo, &["remote"])
-        .map(|s| s.lines().map(str::to_string).collect())
-        .unwrap_or_default()
 }
 
 /// Each remote with the URL it fetches from, as `remote_url` reads it (`insteadOf` applied),
@@ -116,14 +29,6 @@ pub fn remote_urls(repo: &Path) -> Result<Vec<(String, Option<String>)>, String>
         }
     }
     Ok(list)
-}
-
-/// Where a branch with no upstream is first pushed: its `pushRemote`, `remote.pushDefault`,
-/// the only remote, or origin among several. Anything else is the user's call.
-pub fn publish_remote(repo: &Path) -> Result<String, String> {
-    let branch = run_text(repo, &["symbolic-ref", "--short", "-q", "HEAD"]).ok();
-    let config = publish_config(repo, branch.as_deref().map(str::trim));
-    publish_remote_among(&remotes(repo), &config)
 }
 
 /// The config an unpublished branch goes by, read in one `git config`: status reads it on

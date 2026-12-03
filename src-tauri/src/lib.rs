@@ -2,8 +2,6 @@
 #[cfg(not(target_os = "macos"))]
 compile_error!("GitViber builds for macOS only.");
 
-pub mod askpass;
-mod backup;
 mod clipboard;
 mod commands;
 mod definitions;
@@ -17,32 +15,22 @@ mod errors;
 mod fs;
 mod git;
 mod grep;
-mod handoff;
 mod launch;
 mod lfs;
-mod lines;
-mod local_socket;
 mod menu;
 mod navigation;
 mod nested;
-mod network;
 mod objc;
 mod open_in;
 mod opened;
-mod patch;
 mod process;
-mod procinfo;
-mod pty;
 mod quit;
 mod relaunch;
-mod revert;
-mod rewrite;
 #[cfg(test)]
 mod scenario_tests;
 mod scratch;
 mod settings_window;
 mod shell;
-mod shell_integration;
 mod state;
 mod suggest;
 mod titlebar;
@@ -115,8 +103,6 @@ pub fn run() {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
                 // What the workspace started goes with its page; the settings window starts none.
                 if webview.label() == "main" {
-                    webview.state::<AppState>().ptys.kill_all();
-                    askpass::decline_all();
                     quit::reset();
                 }
                 if let Some(window) = webview.get_webview_window(webview.label()) {
@@ -136,7 +122,6 @@ pub fn run() {
             if let Ok(dir) = app.path().app_log_dir() {
                 errors::init(dir);
             }
-            askpass::serve(app.handle().clone());
             menu::keep_typed_key_equivalents();
             translucency::watch_reduce_transparency(app.handle());
             relaunch::watch(app.handle().clone());
@@ -152,20 +137,30 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::app::log_error,
             commands::app::show_logs,
+            commands::app::open_url,
+            commands::app::about,
+            commands::app::set_menu,
+            commands::app::settings_window,
+            commands::app::settings_window_menu,
+            commands::app::copy_files,
+            commands::app::quit,
+            commands::app::quit_answer,
+            commands::app::show_window,
+            commands::app::open_dropped,
+            commands::app::take_opened,
+            commands::app::set_translucent,
+            commands::app::reduce_transparency,
             commands::repo::open_repo,
             commands::repo::git_info,
-            commands::repo::git_identity,
-            commands::repo::set_git_identity,
-            commands::repo::repo_identity,
-            commands::repo::remote_list,
-            commands::repo::remote_edit,
-            commands::repo::set_repo_identity,
+            commands::repo::project_info,
+            commands::repo::folder_branch,
+            commands::repo::reveal_project,
+            commands::repo::trust_folder,
             commands::changes::status,
             commands::changes::branch_review,
+            commands::changes::suggest_guide,
+            commands::changes::suggest_cancel,
             commands::history::compare_worktree,
-            commands::patch::restore_file,
-            commands::patch::revert_file,
-            commands::patch::revert_lines,
             commands::history::log,
             commands::history::log_compare,
             commands::history::compare_counts,
@@ -173,6 +168,11 @@ pub fn run() {
             commands::history::known_commits,
             commands::history::commit_files,
             commands::history::range_files,
+            commands::history::compare_files,
+            commands::history::compare,
+            commands::history::log_between,
+            commands::history::blame,
+            commands::history::commit_details,
             commands::files::diff_pair,
             commands::files::media,
             commands::files::media_file,
@@ -183,82 +183,12 @@ pub fn run() {
             commands::files::path_kinds,
             commands::files::file_mtimes,
             commands::files::search_files,
-            commands::changes::change_lines,
-            commands::stash::stash_branch,
-            commands::history::rewrite,
-            commands::history::stacked_branches,
-            commands::history::compare_files,
-            commands::history::compare,
-            commands::history::log_between,
-            commands::history::merge_check,
-            commands::history::reflog,
-            commands::history::bisect_start,
-            commands::history::bisect_mark,
-            commands::sync::submodules,
-            commands::sync::submodule_update,
-            commands::sync::lfs_pull,
             commands::files::definitions,
             commands::files::references,
             commands::files::cancel_search,
             commands::files::read_file,
             commands::files::tree_paths,
             commands::files::text_at,
-            commands::history::blame,
-            commands::branches::branches,
-            commands::branches::merged_upstream,
-            commands::branches::branch_tracking,
-            commands::branches::recent_branches,
-            commands::branches::delete_merged,
-            commands::branches::switch_branch,
-            commands::branches::delete_branches,
-            commands::branches::delete_remote_branch,
-            commands::branches::create_branch,
-            commands::branches::rename_branch,
-            commands::branches::set_upstream,
-            commands::branches::tags,
-            commands::worktrees::worktrees,
-            commands::worktrees::worktree_state,
-            commands::worktrees::add_worktree,
-            commands::worktrees::main_back_plan,
-            commands::worktrees::move_main_back,
-            commands::worktrees::undo_main_back,
-            commands::worktrees::worktree_includes,
-            commands::worktrees::rename_worktree,
-            commands::worktrees::lock_worktree,
-            commands::worktrees::unlock_worktree,
-            commands::worktrees::remove_worktree,
-            commands::worktrees::worktree_ignored,
-            commands::worktrees::clean_up_worktrees,
-            commands::changes::stage,
-            commands::changes::unstage,
-            commands::changes::discard,
-            commands::changes::remove_index_lock,
-            commands::changes::commit,
-            commands::changes::large_staged,
-            commands::changes::commit_template,
-            commands::changes::recent_authors,
-            commands::changes::suggest_guide,
-            commands::changes::suggest_cancel,
-            commands::changes::handoff_command,
-            commands::history::commit_details,
-            commands::sync::push,
-            commands::sync::remote_was_ours,
-            commands::sync::pull,
-            commands::sync::fetch,
-            commands::sync::last_fetch,
-            commands::sync::cancel_network,
-            commands::sync::askpass_answer,
-            commands::sync::askpass_ready,
-            commands::repo::init_repo,
-            commands::repo::trust_folder,
-            commands::sync::merge,
-            commands::sync::rebase,
-            commands::sync::rebase_stacked,
-            commands::sync::op_continue,
-            commands::sync::op_abort,
-            commands::sync::rebase_skip,
-            commands::changes::resolve_side,
-            commands::changes::conflict_base,
             commands::files::write_file,
             commands::files::create_file,
             commands::files::create_dir,
@@ -269,56 +199,14 @@ pub fn run() {
             commands::files::open_in_icon,
             commands::files::open_in,
             commands::files::open_in_custom,
-            commands::repo::project_info,
-            commands::repo::folder_branch,
-            commands::repo::reveal_project,
-            commands::history::undo_commit,
-            commands::history::reset,
-            commands::history::drops_pushed,
-            commands::history::revert,
-            commands::history::cherry_pick,
-            commands::history::cherry_pick_many,
-            commands::history::cherry_pick_into,
             commands::stash::stashes,
             commands::stash::stash_files,
-            commands::stash::stash_push,
-            commands::stash::stash_apply,
-            commands::stash::stash_drop,
-            commands::stash::stash_lines,
-            commands::stash::stash_restore_file,
-            commands::stash::stash_rename,
-            commands::history::checkout_commit,
-            commands::history::create_branch_at,
-            commands::branches::create_tag,
-            commands::branches::delete_tag,
-            commands::branches::push_tags,
-            commands::branches::delete_remote_tag,
-            commands::branches::remote_tags,
-            commands::branches::set_push_default,
-            commands::branches::switch_tracking,
-            commands::app::open_url,
-            commands::app::about,
-            commands::app::set_menu,
-            commands::app::settings_window,
-            commands::app::settings_window_menu,
-            commands::app::pty_spawn,
-            commands::app::pty_cwd,
-            commands::app::pty_write,
-            commands::app::pty_ack,
-            commands::app::pty_resize,
-            commands::app::pty_kill,
-            commands::app::terminal_paste,
-            commands::app::terminal_copy,
-            commands::app::keep_dropped,
-            commands::app::copy_files,
-            commands::app::pty_busy,
-            commands::app::quit,
-            commands::app::quit_answer,
-            commands::app::show_window,
-            commands::app::open_dropped,
-            commands::app::take_opened,
-            commands::app::set_translucent,
-            commands::app::reduce_transparency,
+            commands::sync::submodules,
+            commands::branches::branches,
+            commands::branches::switch_branch,
+            commands::branches::tags,
+            commands::worktrees::worktrees,
+            commands::worktrees::worktree_state,
         ])
         .build(context)
         .expect("error while building GitViber")

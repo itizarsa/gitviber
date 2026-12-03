@@ -15,7 +15,6 @@ import { useAsyncValue } from "@/hooks/useAsyncValue";
 import { sumLines } from "@/features/changes/changeList";
 import { arrows } from "./arrows";
 import { CommitList } from "./CommitList";
-import { MergeBar } from "./MergeBar";
 import { PointPicker } from "./PointPicker";
 
 type CompareSelection = Extract<Selection, { kind: "compare" }>;
@@ -30,10 +29,9 @@ interface Props {
   /** The screen's own tab, to be shown with other points. */
   onChange: (sel: CompareSelection) => void;
   onOpen: (s: Selection, pin?: boolean) => void;
-  refresh: () => unknown;
 }
 
-export function CompareView({ sel, branches, status, onChange, onOpen, refresh }: Props) {
+export function CompareView({ sel, branches, status, onChange, onOpen }: Props) {
   const { base, head, mergeBase } = sel;
   const key = `${base.ref}\0${head.ref}\0${mergeBase}`;
   // Where the branches stand: a fetch or a commit moves them, and the comparison is read again.
@@ -82,7 +80,7 @@ export function CompareView({ sel, branches, status, onChange, onOpen, refresh }
       ) : "error" in shown ? (
         <Centered>{shown.error}</Centered>
       ) : (
-        <Result sel={sel} comparison={shown.comparison} tips={tips} status={status} onOpen={onOpen} refresh={refresh} />
+        <Result sel={sel} comparison={shown.comparison} onOpen={onOpen} />
       )}
       {/* Kept for the screen reader while a new comparison loads. */}
       <span className="sr-only" aria-live="polite">
@@ -96,7 +94,7 @@ function Centered({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-[12.5px] text-muted-foreground">{children}</div>;
 }
 
-function Result({ sel, comparison: c, tips, status, onOpen, refresh }: { sel: CompareSelection; comparison: Comparison; tips: string; status: RepoStatus | null; onOpen: Props["onOpen"]; refresh: () => unknown }) {
+function Result({ sel, comparison: c, onOpen }: { sel: CompareSelection; comparison: Comparison; onOpen: Props["onOpen"] }) {
   const { base, head } = sel;
   const label = compareLabel(sel);
   // What opening the files all at once, or one, shows: from the merge base, or from Base itself.
@@ -144,7 +142,6 @@ function Result({ sel, comparison: c, tips, status, onOpen, refresh }: { sel: Co
           </Button>
         </div>
         {c.unrelated && <div className="basis-full text-[11.5px] text-modified">These have no commit in common, so what's listed is every difference between them.</div>}
-        <MergeBar head={head} headSha={c.head} tips={tips} status={status} refresh={refresh} />
       </div>
       <Panes sel={sel} comparison={c} range={range} onOpen={onOpen} />
     </>

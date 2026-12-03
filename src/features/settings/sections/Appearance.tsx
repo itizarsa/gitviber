@@ -109,7 +109,7 @@ export function AppearanceSection() {
             variant="field"
           />
         </Field>
-        <Field label="Interface font" hint="The code font is under Editor, the terminal's under Terminal.">
+        <Field label="Interface font" hint="The code font is under Editor.">
           <FontPicker
             fonts={uiFontChoices}
             value={s.uiFont}

@@ -6,7 +6,6 @@ import { api, type Branch, errorMessage, type FileChange } from "@/lib/api";
 import { shortRef } from "@/lib/git/refs";
 import { type Selection, selectionKey } from "@/lib/repo/selection";
 import { useListNav } from "@/lib/ui/useListNav";
-import { RefOptions } from "@/features/branches/BaseSelect";
 import { sumLines } from "./changeList";
 import { ReviewSummary, Row } from "./ChangeRows";
 import { useNotes } from "@/lib/review/noteStore";
@@ -74,19 +73,16 @@ interface Props {
   activeKey: string | null;
   onOpen: (s: Selection, pin?: boolean) => void;
   onHover: (s: Selection) => void;
-  viewed: (s: Selection) => boolean;
-  setViewed: (s: Selection[], on: boolean) => void;
   onBase: (ref: string) => void;
   onClose: () => void;
 }
 
 /** Changes in place of the uncommitted list: what the branch changed since it left `base`, committed or not. */
-export function BranchReview({ base, data, branches, activeKey, onOpen, onHover, viewed, setViewed, onBase, onClose }: Props) {
+export function BranchReview({ base, data, branches, activeKey, onOpen, onHover, onBase, onClose }: Props) {
   const nav = useListNav({ activeKey });
   const hasNotes = useNotes().length > 0;
   const { rows, error, loading } = data;
   const { add, del } = sumLines(rows.map((r) => r.file));
-  const reviewed = rows.filter(viewed).length;
   const tabStop = rows.some((r) => selectionKey(r) === activeKey) ? activeKey : rows[0] && selectionKey(rows[0]);
   const listed = branches.some((b) => `refs/${b.remote ? "remotes" : "heads"}/${b.name}` === base);
   const empty = !base ? "Pick a branch to review against." : (error ?? (loading ? "Loading…" : rows.length ? null : `No changes since ${shortRef(base)}.`));
@@ -119,7 +115,7 @@ export function BranchReview({ base, data, branches, activeKey, onOpen, onHover,
           <X className="size-3" />
         </button>
       </div>
-      {rows.length > 0 && <ReviewSummary files={rows.length} add={add} del={del} reviewed={reviewed} />}
+      {rows.length > 0 && <ReviewSummary files={rows.length} add={add} del={del} />}
       <div ref={nav.ref} onKeyDown={nav.onKeyDown} onFocus={nav.onFocus} data-list-nav="" role="tree" aria-label="Branch changes" className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2 outline-none">
         {empty ? (
           <div className="px-4 py-6 text-center text-[12px] text-muted-foreground">{empty}</div>
@@ -131,7 +127,6 @@ export function BranchReview({ base, data, branches, activeKey, onOpen, onHover,
             render={(i) => {
               const sel = rows[i];
               const key = selectionKey(sel);
-              const isViewed = viewed(sel);
               return (
                 <Row
                   key={key}
@@ -140,12 +135,9 @@ export function BranchReview({ base, data, branches, activeKey, onOpen, onHover,
                   selected={activeKey === key}
                   dim={false}
                   tabStop={tabStop === key}
-                  viewed={isViewed}
-                  checkLabel={`Mark as ${isViewed ? "not viewed" : "viewed"}`}
                   onClick={() => onOpen(sel)}
                   onOpen={onOpen}
                   onHover={onHover}
-                  onToggleViewed={() => setViewed([sel], !isViewed)}
                 />
               );
             }}
@@ -154,5 +146,33 @@ export function BranchReview({ base, data, branches, activeKey, onOpen, onHover,
         {hasNotes && <ReviewNotes changes={rows} onOpen={onOpen} />}
       </div>
     </div>
+  );
+}
+
+/** Local and remote branches, grouped: options whose values are full refs. */
+function RefOptions({ branches }: { branches: Branch[] }) {
+  const group = (title: string, prefix: string, names: string[]) =>
+    names.length > 0 && (
+      <optgroup label={title}>
+        {names.map((b) => (
+          <option key={b} value={`${prefix}${b}`}>
+            {b}
+          </option>
+        ))}
+      </optgroup>
+    );
+  return (
+    <>
+      {group(
+        "Local",
+        "refs/heads/",
+        branches.filter((b) => !b.remote).map((b) => b.name),
+      )}
+      {group(
+        "Remote",
+        "refs/remotes/",
+        branches.filter((b) => b.remote).map((b) => b.name),
+      )}
+    </>
   );
 }

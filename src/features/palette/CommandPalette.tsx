@@ -7,7 +7,6 @@ import { fuzzyMatch, type Match, matchPath, prepareQuery } from "@/lib/ui/fuzzy"
 import { type Action, hasHandler, MENU_ACTION_INFO, MENU_ACTIONS, matchesCommand, runCommand } from "@/lib/commands/keybindings";
 import { pointerMoved } from "@/lib/ui/pointer";
 import { hiddenFromQuickOpen, useSettings } from "@/lib/settings";
-import { openTerminal, useTerminalsMaximized, useTerminalsOpen } from "@/lib/terminal/terminals";
 import { cn } from "@/lib/utils";
 import { folderName, splitPath } from "@/lib/path";
 import { readJson, stringList, writeJson } from "@/lib/storage";
@@ -16,22 +15,18 @@ import type { Change } from "@/features/changes/changeList";
 import { FileIcon } from "@/components/FileIcon";
 import { StatusLetter } from "@/components/StatusBadge";
 import { usePickerIndex } from "@/hooks/usePickerIndex";
-import { ProjectTile } from "@/features/projects/ProjectList";
 
 /**
  * ⇧⌘P runs any command, ⌘P opens a file, as in VS Code: one box, and a leading ">" in it means
- * commands. "Open Changed File" lists the changes instead, and opens their diffs; "New Terminal in
- * Project…" the other saved projects, to start a terminal in without switching to them.
+ * commands. "Open Changed File" lists the changes instead, and opens their diffs.
  */
 
-type Mode = "files" | "changes" | "projects";
+type Mode = "files" | "changes";
 
 /** What the open workspace gives quick open; none on the welcome screen. */
 export interface QuickOpenSource {
   root: string;
   changes: Change[];
-  /** The saved projects other than this one. */
-  projects: string[];
   openFile: (path: string) => void;
   openChange: (change: Change) => void;
 }
@@ -99,8 +94,6 @@ export function CommandPalette() {
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
   const { keybindings, quickOpenHide } = useSettings();
-  const terminalOpen = useTerminalsOpen();
-  const terminalMaximized = useTerminalsMaximized();
 
   const commands = query.startsWith(">");
   const root = source?.root ?? null;
@@ -157,12 +150,7 @@ export function CommandPalette() {
       return rank(
         query.slice(1),
         entries,
-        (c) => {
-          let title: string = c.title;
-          if (c.id === "terminal.toggle") title = terminalOpen ? "Hide Terminal" : "Show Terminal";
-          else if (c.id === "terminal.toggleMaximize" && terminalMaximized) title = "Exit Maximized Terminal";
-          return c.category === "General" ? title : `${c.category}: ${title}`;
-        },
+        (c) => (c.category === "General" ? c.title : `${c.category}: ${c.title}`),
         fuzzyMatch,
         (c) => recent.indexOf(c.id),
       ).map(({ item: c, label, match }) => {
@@ -185,13 +173,6 @@ export function CommandPalette() {
     }
     const src = source;
     if (!src) return [];
-    if (mode === "projects") {
-      return rank(query, src.projects, (p) => p, matchPath).map(({ item: path, match }) => ({
-        key: path,
-        run: pick(() => openTerminal(path)),
-        row: () => <PathRow path={path} hits={match.hits} icon={<ProjectTile name={folderName(path)} />} />,
-      }));
-    }
     if (mode === "changes") {
       return rank(query, src.changes, (c) => c.file.path, matchPath).map(({ item: c, label, match }) => ({
         key: `${c.kind}:${c.file.path}`,
@@ -220,7 +201,7 @@ export function CommandPalette() {
         </>
       ),
     }));
-  }, [state, query, mode, list, repoOf, keybindings, terminalOpen, terminalMaximized]);
+  }, [state, query, mode, list, repoOf, keybindings]);
   const { index, setIndex, move } = usePickerIndex(items.length, { wrap: true });
 
   useEffect(() => setIndex(0), [query, mode, state, list]);
@@ -247,7 +228,6 @@ export function CommandPalette() {
     if (commands) return "No matching commands";
     if (!root) return "Open a repository to find its files · type > for commands";
     if (mode === "changes") return source?.changes.length ? "No matching changes" : "No changes";
-    if (mode === "projects") return "No matching projects";
     if (error) return `Could not list files: ${error}`;
     return list === null ? "Listing files…" : "No matching files";
   };
@@ -270,7 +250,7 @@ export function CommandPalette() {
           run();
         }}
       >
-        <DialogPrimitive.Title className="sr-only">{commands ? "Command palette" : mode === "changes" ? "Open changed file" : mode === "projects" ? "New terminal in project" : "Open file"}</DialogPrimitive.Title>
+        <DialogPrimitive.Title className="sr-only">{commands ? "Command palette" : mode === "changes" ? "Open changed file" : "Open file"}</DialogPrimitive.Title>
         <input
           autoFocus
           role="combobox"
@@ -287,9 +267,7 @@ export function CommandPalette() {
               ? "Type a command"
               : mode === "changes"
                 ? "Open a changed file's diff · type > for commands"
-                : mode === "projects"
-                  ? "Open a terminal in a project · type > for commands"
-                  : "Search files by name · type > for commands"
+                : "Search files by name · type > for commands"
           }
           className="h-10 shrink-0 border-b border-border bg-transparent px-3 text-[13px] outline-none placeholder:text-subtle"
         />

@@ -1,5 +1,5 @@
-use crate::state::{acting, in_repo, read_repo, AppState, Res};
-use crate::{fs, git, rewrite};
+use crate::state::{in_repo, read_repo, AppState, Res};
+use crate::{fs, git};
 use std::path::Path;
 use tauri::State;
 
@@ -53,21 +53,6 @@ pub async fn compare_counts(state: State<'_, AppState>, with: String) -> Res<(u3
     in_repo(&state, move |r| git::compare_counts(r, &with)).await
 }
 
-#[tauri::command]
-pub async fn bisect_start(state: State<'_, AppState>, good: String) -> Res<git::BisectStep> {
-    in_repo(&state, move |r| git::bisect_start(r, &good)).await
-}
-
-#[tauri::command]
-pub async fn bisect_mark(state: State<'_, AppState>, verdict: String) -> Res<git::BisectStep> {
-    in_repo(&state, move |r| git::bisect_mark(r, &verdict)).await
-}
-
-#[tauri::command]
-pub async fn reflog(state: State<'_, AppState>, limit: u32) -> Res<Vec<git::ReflogEntry>> {
-    in_repo(&state, move |r| git::reflog(r, limit)).await
-}
-
 /// The working tree against commit `sha` itself, no merge base: History's Compare with Working Tree.
 #[tauri::command]
 pub async fn compare_worktree(state: State<'_, AppState>, sha: String) -> Res<git::BranchReview> {
@@ -103,12 +88,6 @@ pub async fn log_between(
         git::log_between(r, &base, &head, skip, limit)
     })
     .await
-}
-
-/// What merging a point into HEAD would bring, and whether it would conflict.
-#[tauri::command]
-pub async fn merge_check(state: State<'_, AppState>, with: String) -> Res<git::MergeCheck> {
-    read_repo(&state, move |r| git::merge_check(r, &with)).await
 }
 
 #[tauri::command]
@@ -151,86 +130,4 @@ pub async fn blame(state: State<'_, AppState>, path: String) -> Res<git::Blame> 
 #[tauri::command]
 pub async fn commit_details(state: State<'_, AppState>, sha: String) -> Res<git::CommitDetails> {
     in_repo(&state, move |r| git::commit_details(r, &sha)).await
-}
-
-/// Rewords, squashes, drops, moves or splits commits of the branch, or fixes staged changes up
-/// into one, and says how that ended. `branches`: the local branches on the commits it replays
-/// move along.
-#[tauri::command]
-pub async fn rewrite(
-    state: State<'_, AppState>,
-    head: String,
-    edit: rewrite::Edit,
-    branches: bool,
-) -> Res<rewrite::Outcome> {
-    acting(&state, move |r| rewrite::run(r, &head, &edit, branches)).await
-}
-
-/// The local branches `edit` would replay commits of, to offer moving them along.
-#[tauri::command]
-pub async fn stacked_branches(
-    state: State<'_, AppState>,
-    edit: rewrite::Edit,
-) -> Res<rewrite::Stacked> {
-    in_repo(&state, move |r| rewrite::stacked_for(r, &edit)).await
-}
-
-#[tauri::command]
-pub async fn undo_commit(state: State<'_, AppState>, sha: String) -> Res<()> {
-    acting(&state, move |r| git::undo_commit(r, &sha)).await
-}
-
-#[tauri::command]
-pub async fn reset(
-    state: State<'_, AppState>,
-    sha: String,
-    mode: git::ResetMode,
-    head: String,
-) -> Res<()> {
-    acting(&state, move |r| git::reset(r, &sha, mode, &head)).await
-}
-
-#[tauri::command]
-pub async fn drops_pushed(state: State<'_, AppState>, sha: Option<String>) -> Res<bool> {
-    in_repo(&state, move |r| match sha {
-        Some(sha) => git::drops_pushed(r, &sha),
-        None => git::has_pushed(r),
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn revert(state: State<'_, AppState>, sha: String) -> Res<bool> {
-    acting(&state, move |r| git::revert(r, &sha)).await
-}
-
-#[tauri::command]
-pub async fn cherry_pick(state: State<'_, AppState>, sha: String) -> Res<bool> {
-    acting(&state, move |r| git::cherry_pick(r, &sha)).await
-}
-
-/// Picks `shas`, oldest first, onto HEAD.
-#[tauri::command]
-pub async fn cherry_pick_many(state: State<'_, AppState>, shas: Vec<String>) -> Res<bool> {
-    acting(&state, move |r| git::cherry_pick_many(r, &shas)).await
-}
-
-/// Picks onto the branch of another worktree (`path`), running git there.
-#[tauri::command]
-pub async fn cherry_pick_into(state: State<'_, AppState>, path: String, sha: String) -> Res<bool> {
-    in_repo(&state, move |r| {
-        let target = git::pick_target(r, &path)?;
-        git::cherry_pick_into(&target, &sha)
-    })
-    .await
-}
-
-#[tauri::command]
-pub async fn checkout_commit(state: State<'_, AppState>, sha: String) -> Res<()> {
-    acting(&state, move |r| git::checkout_commit(r, &sha)).await
-}
-
-#[tauri::command]
-pub async fn create_branch_at(state: State<'_, AppState>, name: String, sha: String) -> Res<()> {
-    acting(&state, move |r| git::create_branch_at(r, &name, &sha)).await
 }

@@ -1,6 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { ask } from "@/lib/app/ask";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Splash } from "@/components/Splash";
@@ -9,10 +8,7 @@ import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AboutDialog } from "@/features/app/AboutDialog";
 import { CommandPalette, showCommands } from "@/features/palette/CommandPalette";
-import { IdentityDialog } from "@/features/app/IdentityDialog";
 import { NeedsGit } from "@/features/app/NeedsGit";
-import { PromptDialog } from "@/features/app/PromptDialog";
-import { StackedDialog } from "@/features/history/StackedDialog";
 import { openSettings, SettingsDialog } from "@/features/settings/SettingsDialog";
 import { ShortcutOverlay } from "@/features/app/ShortcutOverlay";
 import { Welcome } from "@/features/projects/Welcome";
@@ -66,7 +62,7 @@ export function App() {
    * `replacing`: a saved project whose folder moved; this repo takes its place in the list. Its root
    * once open; false: it failed; undefined: nothing to do (no folder picked, or a later open took over).
    */
-  const openRepo = useCallback(async (path?: string, quiet = false, replacing?: string, offerInit = true): Promise<string | false | undefined> => {
+  const openRepo = useCallback(async (path?: string, quiet = false, replacing?: string): Promise<string | false | undefined> => {
     const target = path ?? (await open({ directory: true, title: "Open a git repository" }));
     if (typeof target !== "string") return;
     const { turn, latest } = opens.run(() => api.openRepo(target));
@@ -84,12 +80,10 @@ export function App() {
     } catch (e) {
       if (!latest()) return;
       if (quiet) return false;
-      // Cancel leaves the window as it was, with no error after it; a failed init said why itself.
-      if (e === NOT_A_REPO && !offerInit) {
+      if (e === NOT_A_REPO) {
         toast("info", `${folderName(target)} isn't in a git repository`);
         return false;
       }
-      if (e === NOT_A_REPO) return (await initAsked(target)) ? openRepo(target, quiet, replacing) : false;
       gitFailed("Could not open repository", e, { "safe-directory": [{ label: "Trust this folder", run: () => void api.trustFolder(target).then(() => openRepo(target, quiet, replacing), failed("Could not trust the folder")) }] });
       return false;
     }
@@ -101,8 +95,7 @@ export function App() {
     for (const path of missing) toast("error", "No such file or folder", path);
     const asked = targets.at(-1);
     if (!asked) return false;
-    // A file's folder isn't one to make a repository of: a file dropped from the desktop would ask to.
-    const root = await openRepo(asked.folder, false, undefined, !asked.file);
+    const root = await openRepo(asked.folder);
     if (root && asked.file) openTargetIn(root, { path: asked.file, line: asked.line ?? undefined, column: asked.column ?? undefined });
     if (root && targets.length > 1) toast("info", `Opened ${folderName(asked.file ?? asked.folder)}`, `The last of the ${targets.length} given: one opens at a time.`);
     return root !== false;
@@ -202,33 +195,14 @@ export function App() {
         !booting &&
         (git && noGit ? <NeedsGit info={git} onRecheck={recheckGit} /> : <Welcome recent={recent} onOpenRepo={onOpen} onForgetRepo={onForget} onReorderRepos={onReorder} onLocateRepo={onLocate} />)
       )}
-      <IdentityDialog root={opened?.root ?? null} />
-      <SettingsDialog main={opened?.main ?? null} />
+      <SettingsDialog />
       <AboutDialog />
-      <PromptDialog />
-      <StackedDialog />
       <CommandPalette />
       <ShortcutOverlay />
       <Toaster />
       <Splash ready={!booting} />
     </TooltipProvider>
   );
-}
-
-/** A folder outside any repository: offer to make it one. True once it is. */
-async function initAsked(path: string) {
-  const ok = await ask(`${folderName(path)} isn't a git repository yet. Initialize one here?`, {
-    title: "Open repository",
-    okLabel: "Initialize repository",
-  });
-  if (!ok) return false;
-  try {
-    await api.initRepo(path);
-    return true;
-  } catch (e) {
-    toast("error", "Could not initialize repository", errorMessage(e));
-    return false;
-  }
 }
 
 /** Without this, a render error anywhere in the workspace unmounts the app and leaves a black window. */

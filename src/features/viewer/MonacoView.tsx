@@ -8,7 +8,6 @@ import { findMatches } from "@/lib/ui/findQuery";
 import { type CodeReveal, onReveal, takeReveal } from "@/lib/editor/reveal";
 import { codeWantsFocus, setCodeEditor } from "@/lib/ui/panels";
 import { followDefinitions } from "@/lib/editor/definitions";
-import { followLineActions, type LineAction, type LineActions, type StagingSide } from "@/lib/editor/lineActions";
 import { codeEditor, type Editor, hideEditor, hideFile, isDiff, showEditor, showFile } from "./activeEditor";
 import { followReviewNotes } from "@/features/review/NoteThreads";
 import type { LinkSide } from "@/lib/links/linkHost";
@@ -21,8 +20,6 @@ import { CONTEXT, type CodeMode, diffOptions, fileOptions } from "./editorOption
 export interface CodeViewHandle {
   next(): void;
   prev(): void;
-  /** Stage, unstage or discard the selected lines, else the change at the cursor. */
-  lineAction(action: LineAction): void;
   /** Starts a review note on the selected lines, else the cursor's. */
   addNote(): void;
 }
@@ -43,8 +40,6 @@ interface Props {
   onBlameClick?: (commit: BlameCommit) => void;
   /** Each side's file and tree, for Go to Definition (the old side only in a diff); none: nowhere to go. */
   links?: { original: LinkSide | null; modified: LinkSide } | null;
-  /** A working-tree diff whose changes can be staged, unstaged or discarded from here, or a commit's, whose lines revert. */
-  staging?: StagingSide | null;
   /** Review notes can be written here and show under their lines: the old side's path, and a commit's version (`at`). */
   notes?: { oldPath: string; at?: string } | null;
   /** The file on disk (the file view, or the new side of an unstaged diff) can be typed into and saved (lib/editor/edits). */
@@ -68,7 +63,7 @@ const DIFF_WAIT = 300;
 const SCREEN = 150;
 
 /** The code view on Monaco (VS Code's editor): a diff editor for changes, a plain one for files. */
-export const MonacoView = forwardRef<CodeViewHandle, Props>(function MonacoView({ pair, path, mode, collapse, wrap, scrollKey, onDisk = true, blame = null, blameColumn = false, onBlameClick, links = null, staging = null, notes = null, editable = false }, ref) {
+export const MonacoView = forwardRef<CodeViewHandle, Props>(function MonacoView({ pair, path, mode, collapse, wrap, scrollKey, onDisk = true, blame = null, blameColumn = false, onBlameClick, links = null, notes = null, editable = false }, ref) {
   const s = useSettings();
   const host = useRef<HTMLDivElement>(null);
   const editor = useRef<Editor | null>(null);
@@ -100,13 +95,9 @@ export const MonacoView = forwardRef<CodeViewHandle, Props>(function MonacoView(
   const onBlameClickRef = useRef(onBlameClick);
   onBlameClickRef.current = onBlameClick;
   const linksRef = useRef(links);
-  const stagingRef = useRef(staging);
-  // Its lines are the file's saved ones: not once it has been typed into.
-  stagingRef.current = dirty ? null : staging;
   const notesRef = useRef(notes);
   notesRef.current = notes;
   const noteThreads = useRef<ReturnType<typeof followReviewNotes> | null>(null);
-  const lines = useRef<LineActions | null>(null);
   // The diff on show, which a newer `pair` replaces only once it's ready.
   const shownPair = useRef<{ pair: DiffPair; path: string } | null>(null);
   linksRef.current = links;
@@ -152,12 +143,6 @@ export const MonacoView = forwardRef<CodeViewHandle, Props>(function MonacoView(
     const follow = (code: monaco.editor.ICodeEditor, side: "original" | "modified") => followDefinitions(code, () => linksRef.current?.[side] ?? null);
     const linked = isDiff(e) ? [follow(e.getOriginalEditor(), "original"), follow(e.getModifiedEditor(), "modified")] : [follow(e, "modified")];
     const marks = isDiff(e) ? markFindMatches(e, el, () => split.current) : null;
-    lines.current = isDiff(e)
-      ? followLineActions(e, () => {
-          const [s, on] = [stagingRef.current, shownPair.current];
-          return s && on ? { ...s, ...on } : null;
-        })
-      : null;
     noteThreads.current = followReviewNotes(e, () => {
       const [n, on] = [notesRef.current, shownPair.current];
       return n && on ? { ...n, path: on.path, pair: on.pair, unified: !split.current } : null;
@@ -168,8 +153,6 @@ export const MonacoView = forwardRef<CodeViewHandle, Props>(function MonacoView(
       click?.dispose();
       linked.forEach((l) => l.dispose());
       marks?.dispose();
-      lines.current?.dispose();
-      lines.current = null;
       noteThreads.current?.dispose();
       noteThreads.current = null;
       if (shown.current) viewStates.set(shown.current, e.saveViewState()!);
@@ -384,7 +367,7 @@ export const MonacoView = forwardRef<CodeViewHandle, Props>(function MonacoView(
         const to = dir === 1 ? starts.find((l) => l > at) : [...starts].reverse().find((l) => l < at);
         if (to != null) goToLine(code, to);
       };
-      return { next: () => go(1), prev: () => go(-1), lineAction: (action) => lines.current?.act(action), addNote: () => noteThreads.current?.add() };
+      return { next: () => go(1), prev: () => go(-1), addNote: () => noteThreads.current?.add() };
     },
     [],
   );
@@ -444,7 +427,7 @@ function revealAt(e: monaco.editor.ICodeEditor, pos: { lineNumber: number; colum
 
 /**
  * Puts `line` CONTEXT lines below the top (reveal* only scrolls lines that are off screen), with
- * the cursor on it: the change the keys stage or discard is the one moved to (lib/editor/lineActions).
+ * the cursor on it.
  */
 function goToLine(e: monaco.editor.ICodeEditor, line: number) {
   e.setPosition({ lineNumber: line, column: 1 });

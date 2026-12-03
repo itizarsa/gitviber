@@ -1,7 +1,7 @@
 // A stacked diff's files (Open All, a guided review): one scroll of diffs, as GitHub's Files changed
 // shows a pull request. Monaco is one editor per view (MonacoView), so these are drawn as HTML: only
 // the files near the screen load, highlight and render, and a file scrolled far away keeps just its height.
-import { Check, ChevronDown } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { type RefObject, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Tip } from "@/components/ui/tooltip";
@@ -38,7 +38,6 @@ const NONE: ReadonlySet<number> = new Set();
 /** The stacked view on show: the review keys walk its files instead of opening one. */
 interface StackedView {
   step(dir: 1 | -1): void;
-  toggleViewed(): void;
 }
 let onShow: StackedView | null = null;
 export const stackedView = () => onShow;
@@ -78,8 +77,6 @@ interface Options {
   root: string;
   status: RepoStatus | null;
   revision: number;
-  viewed: (sel: ListFile) => boolean;
-  toggleViewed: (sel: ListFile) => void;
   /** Review notes can be written on the files (`at`: on a commit's version); null: none. */
   notes: { at?: string } | null;
   onOpen: (sel: ListFile) => void;
@@ -88,30 +85,20 @@ interface Options {
 /**
  * A stacked view's files: `block` draws one, `scroller` is the element they scroll in (positioned,
  * so a file's offsetTop is its place in it). While the view is mounted it takes the review keys:
- * J/K walk its files, V marks the one on top and C writes a note on the line under the pointer,
+ * J/K walk its files and C writes a note on the line under the pointer,
  * else the first changed one in view.
  */
-export function useStackedFiles({ root, status, revision, viewed, toggleViewed, notes, onOpen }: Options) {
+export function useStackedFiles({ root, status, revision, notes, onOpen }: Options) {
   const scroller = useRef<HTMLDivElement>(null);
   const memo = (sel: ListFile) => fileMemo(`${root}\0${selectionKey(sel)}`);
   // Memos change outside React: this draws what they now say.
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  // Opened or closed by hand, else closed once viewed (staged ones always count as viewed, and stay open).
-  const isOpen = (sel: ListFile) => !(memo(sel).shut ?? (sel.kind !== "staged" && viewed(sel)));
-  // The files drawn this render, by their blocks' keys, for V.
-  const drawn = new Map<string, ListFile>();
+  // Open unless closed by hand.
+  const isOpen = (sel: ListFile) => !memo(sel).shut;
 
   const blocks = () => blocksIn(scroller.current);
   const scrollTo = (el: HTMLElement | undefined) => {
     if (el && scroller.current) scroller.current.scrollTop = el.offsetTop - stickOf(el);
-  };
-  const markViewed = (sel: ListFile) => {
-    const key = selectionKey(sel);
-    delete memo(sel).shut;
-    toggleViewed(sel);
-    // Closing the file being read would leave the view somewhere in the next one: keep its header in view.
-    const el = blocks().find((b) => b.dataset.file === key);
-    requestAnimationFrame(() => el && scroller.current && el.offsetTop < scroller.current.scrollTop + stickOf(el) && scrollTo(el));
   };
   const setAll = (sels: ListFile[], open: boolean) => {
     for (const f of sels) memo(f).shut = !open;
@@ -121,10 +108,6 @@ export function useStackedFiles({ root, status, revision, viewed, toggleViewed, 
   const step = (dir: 1 | -1) => {
     const all = blocks();
     if (all.length) scrollTo(all[Math.max(0, Math.min(all.length - 1, topBlock(scroller.current) + dir))]);
-  };
-  const toggleTop = () => {
-    const sel = drawn.get(blocks()[topBlock(scroller.current)]?.dataset.file ?? "");
-    if (sel && sel.kind !== "staged") markViewed(sel);
   };
   const addNote = () => {
     const el = scroller.current;
@@ -136,10 +119,10 @@ export function useStackedFiles({ root, status, revision, viewed, toggleViewed, 
     const row = el.querySelector<HTMLElement>("[data-line]:hover") ?? rows.find((r) => r.dataset.line !== "0" && seen(r)) ?? rows.find(seen);
     row?.querySelector<HTMLButtonElement>("button[data-add-note]")?.click();
   };
-  const keys = useRef({ step, toggleTop, addNote });
-  keys.current = { step, toggleTop, addNote };
+  const keys = useRef({ step, addNote });
+  keys.current = { step, addNote };
   useEffect(() => {
-    const view: StackedView = { step: (dir) => keys.current.step(dir), toggleViewed: () => keys.current.toggleTop() };
+    const view: StackedView = { step: (dir) => keys.current.step(dir) };
     onShow = view;
     return () => {
       if (onShow === view) onShow = null;
@@ -150,7 +133,6 @@ export function useStackedFiles({ root, status, revision, viewed, toggleViewed, 
   const block = (sel: ListFile, annotations?: Annotations) => {
     const key = selectionKey(sel);
     const open = isOpen(sel);
-    drawn.set(key, sel);
     return (
       <FileBlock
         key={key}
@@ -160,12 +142,10 @@ export function useStackedFiles({ root, status, revision, viewed, toggleViewed, 
         notes={notes}
         annotations={annotations}
         open={open}
-        viewed={viewed(sel)}
         onToggleOpen={() => {
           memo(sel).shut = open;
           redraw();
         }}
-        onToggleViewed={() => markViewed(sel)}
         onOpen={() => onOpen(sel)}
       />
     );
@@ -194,9 +174,7 @@ function FileBlock({
   notes,
   annotations,
   open,
-  viewed,
   onToggleOpen,
-  onToggleViewed,
   onOpen,
 }: {
   sel: ListFile;
@@ -205,9 +183,7 @@ function FileBlock({
   notes: { at?: string } | null;
   annotations?: Annotations;
   open: boolean;
-  viewed: boolean;
   onToggleOpen: () => void;
-  onToggleViewed: () => void;
   onOpen: () => void;
 }) {
   const { file } = sel;
@@ -240,17 +216,6 @@ function FileBlock({
         {file.oldPath && <span className="truncate text-[11.5px] text-subtle">← {file.oldPath}</span>}
         <LineCounts file={file} />
         <StatusPill status={file.status} />
-        <Tip label={sel.kind === "staged" ? "Unstage" : viewed ? "Mark as not viewed" : "Mark as viewed"}>
-          <Button
-            variant={viewed ? "default" : "secondary"}
-            size="sm"
-            aria-pressed={viewed}
-            onClick={onToggleViewed}
-            className={cn("ml-auto", viewed && "bg-added-fill text-on-status hover:bg-added-fill/85 focus-visible:bg-added-fill/85")}
-          >
-            <Check /> Viewed
-          </Button>
-        </Tip>
       </div>
       {open && !!annotations?.file.length && (
         <div className="px-2 pt-1">

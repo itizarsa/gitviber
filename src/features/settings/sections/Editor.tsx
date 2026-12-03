@@ -37,7 +37,7 @@ export function EditorSection() {
         <Field label="Font size" commands={["editor.fontZoomIn", "editor.fontZoomOut", "editor.fontZoomReset"]}>
           <SizeStepper value={s.codeFontSize} step={0.5} fallback={DEFAULT_FONT_SIZE} min={CODE_FONT_MIN} max={CODE_FONT_MAX} onChange={(v) => updateSettings({ codeFontSize: v })} />
         </Field>
-        <Field label="Font weight" hint="The code view, diffs and the terminal. Bold text stays bolder.">
+        <Field label="Font weight" hint="The code view and diffs. Bold text stays bolder.">
           <Segmented<string>
             value={String(s.codeFontWeight)}
             onChange={(v) => updateSettings({ codeFontWeight: Number(v) as CodeFontWeight })}

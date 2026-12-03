@@ -2,38 +2,21 @@
 
 mod branches;
 mod changes;
-mod clean_up;
-mod commits;
 mod compare;
 mod compare_edges;
 mod content;
-// `sh` recorders stand in for the credential helper and askpass.
 mod history;
-mod history_more;
-mod lines;
-mod main_back;
-mod main_back_edges;
 mod nested;
 // A `sh` recorder stands in for the editor.
 mod open_in;
-mod operations;
-mod patch_edges;
 mod review;
-mod rewrite;
 mod search;
-// zsh on a pty.
-mod shell_marks;
-// zsh and bash with the integration.
 mod stash;
-mod stash_edges;
 mod suggest;
 mod suggest_guide;
-mod sync;
-mod terminal_links;
 mod watcher;
 mod worktrees;
 
-use crate::network::Net;
 use crate::{fs as vfs, git::*};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -94,13 +77,6 @@ impl Drop for Sandbox {
     }
 }
 
-/// Clean up as the command runs it: the worktrees, then their branches (as the command does).
-fn clean_up_worktrees(repo: &Path, list: &[CleanUp]) -> CleanedUp {
-    let (mut out, branches) = remove_merged_worktrees(repo, list);
-    delete_merged_branches(repo, &mut out, branches);
-    out
-}
-
 fn identity(repo: &Path) {
     for (k, v) in [
         ("user.name", "T"),
@@ -124,15 +100,8 @@ fn write_commit(repo: &Path, path: &str, content: &str, msg: &str) {
     }
     fs::write(repo.join(path), content).unwrap();
     stage(repo, &[path.into()]).unwrap();
-    commit(repo, msg, &CommitOptions::default(), &Net::default()).unwrap();
+    test_commit(repo, msg).unwrap();
 }
-
-const AMEND: CommitOptions = CommitOptions {
-    amend: true,
-    sign_off: false,
-    no_verify: false,
-    co_authors: Vec::new(),
-};
 
 /// A repo with an agent-style worktree inside it (.claude/worktrees/agent), a detached one
 /// next to it, and one whose folder was deleted (prunable).
@@ -150,15 +119,6 @@ fn repo_with_worktrees(sb: &Sandbox) -> PathBuf {
     add(&["-b", "gone", sb.path("gone").to_str().unwrap()]);
     fs::remove_dir_all(sb.path("gone")).unwrap();
     r
-}
-
-fn git_url(repo: &Path) -> String {
-    git_url_of(repo, "origin")
-}
-
-fn git_url_of(repo: &Path, remote: &str) -> String {
-    let out = run(repo, &["remote", "get-url", remote]).unwrap();
-    String::from_utf8_lossy(&out).trim().to_string()
 }
 
 fn same_dir(a: &str, b: &Path) -> bool {
@@ -189,7 +149,7 @@ fn repo_with_submodule(sb: &Sandbox) -> PathBuf {
     // A clone made by git, not `clone_of`: without its own identity a commit in it
     // fails where the machine has none (a CI runner).
     identity(&r.join("sub"));
-    commit(&r, "add sub", &CommitOptions::default(), &Net::default()).unwrap();
+    run(&r, &["commit", "-q", "-m", "add sub"]).unwrap();
     r
 }
 
@@ -200,19 +160,19 @@ fn rev(repo: &Path, spec: &str) -> String {
         .to_string()
 }
 
-fn exists(repo: &Path, branch: &str) -> bool {
-    let full = format!("refs/heads/{branch}");
-    run(repo, &["rev-parse", "--verify", "-q", &full]).is_ok()
+/// `git add` for a test's setup, as staging was before the app stopped staging.
+pub(crate) fn stage(repo: &Path, paths: &[String]) -> Result<(), String> {
+    let mut args = vec!["add", "--"];
+    args.extend(paths.iter().map(String::as_str));
+    run(repo, &args).map(|_| ())
 }
 
-fn on_branch(repo: &Path) -> String {
-    run_text(repo, &["symbolic-ref", "--short", "HEAD"])
-        .unwrap()
-        .trim()
-        .to_string()
+/// `git commit -m` for a test's setup.
+pub(crate) fn test_commit(repo: &Path, msg: &str) -> Result<(), String> {
+    run(repo, &["commit", "-q", "-m", msg]).map(|_| ())
 }
 
-/// What a command runs through `state::acting`: `f` on the repo.
-fn record<T>(repo: &Path, f: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
-    f(repo)
+/// `git fetch` for a test's setup.
+pub(crate) fn test_fetch(repo: &Path) -> Result<(), String> {
+    run(repo, &["fetch", "-q", "--all", "--prune"]).map(|_| ())
 }

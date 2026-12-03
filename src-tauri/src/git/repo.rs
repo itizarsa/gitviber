@@ -3,23 +3,6 @@
 use super::{run, toplevel};
 use std::path::Path;
 
-/// Makes `dir` a new repository. Its first branch is the user's init.defaultBranch, else main.
-pub fn init(dir: &Path) -> Result<(), String> {
-    if !dir.is_dir() {
-        return Err(format!("folder not found: {}", dir.display()));
-    }
-    if toplevel(dir).is_ok() {
-        return Err(format!("{} is already in a git repository", dir.display()));
-    }
-    let configured = run(dir, &["config", "--get", "init.defaultBranch"]).is_ok();
-    let args: &[&str] = if configured {
-        &["init", "-q"]
-    } else {
-        &["init", "-q", "-b", "main"]
-    };
-    run(dir, args).map(|_| ())
-}
-
 /// How git starts refusing a repository another user owns: a disk from another Mac, a folder
 /// made with sudo.
 const DUBIOUS: &str = "fatal: detected dubious ownership in repository at '";

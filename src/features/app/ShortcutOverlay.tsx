@@ -19,7 +19,7 @@ const HOLD_KEY = "Meta";
 const HOLD_MS = 1450;
 
 /** The panel's own command categories, listed first while it has focus. */
-const PANEL_FIRST: Record<Panel, string[]> = { code: ["Review", "Diff", "Editor"], git: ["Git", "Review"], explorer: ["Explorer"], terminal: ["Terminal"] };
+const PANEL_FIRST: Record<Panel, string[]> = { code: ["Review", "Diff", "Editor"], git: ["Git", "Review"], explorer: ["Explorer"] };
 
 /** Keys that aren't commands: moving around inside a list or view (useListNav, FileTree, MonacoView), and the system's own. */
 const FIXED: { category: string; rows: [string[], string][] }[] = [
@@ -61,7 +61,7 @@ type Row = { id: string; title: string; keys: readonly string[]; where?: string 
 
 /**
  * Every bound command by category. A global one is left out when none of its keys would run it from
- * where focus is (no handler, a dialog in the way, a text field or the terminal eating the key, an
+ * where focus is (no handler, a dialog in the way, a text field eating the key, an
  * earlier command taking the chord): greyed out, they crowded the ones that work. A local one works
  * in its own place, which it names instead.
  */
@@ -129,10 +129,10 @@ export function ShortcutOverlay() {
       cancel();
       set(null);
     };
-    // Held over a link (the code view's underline, the terminal's pointer), it's a ⌘-click about to happen.
+    // Held over a link (the code view's underline), it's a ⌘-click about to happen.
     // Only the one under the pointer: an editor elsewhere can keep its underline after ⌘ is up (Monaco
     // draws it when a slow definition lookup answers late, and clears it on its own keyup or a move over it).
-    const overLink = () => !!at && !!document.elementFromPoint(at.x, at.y)?.closest(".goto-definition-link, .detected-link-active, .xterm-cursor-pointer");
+    const overLink = () => !!at && !!document.elementFromPoint(at.x, at.y)?.closest(".goto-definition-link, .detected-link-active");
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === HOLD_KEY) {
         // Macs don't repeat modifiers; other systems do, and a repeat cancelling the timer kept it from showing.
@@ -188,7 +188,7 @@ export function ShortcutOverlay() {
 
   if (!state) return null;
   const list = groups(keybindings);
-  // Above the scrollbar layer (index.css .sb-layer, z-index 70). No backdrop-filter: over the terminal's WebGL canvas it isn't safe in WebKit.
+  // Above the scrollbar layer (index.css .sb-layer, z-index 70).
   return (
     <div
       data-overlay

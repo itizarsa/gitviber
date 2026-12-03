@@ -1,4 +1,4 @@
-import { ArrowUpToLine, Check, Copy, CornerUpLeft, FolderOpen, FolderSearch, SquareTerminal, X } from "lucide-react";
+import { ArrowUpToLine, Check, Copy, CornerUpLeft, FolderOpen, FolderSearch, X } from "lucide-react";
 import { arrayMove } from "@dnd-kit/sortable";
 import { SortableList, useSortableItem } from "@/components/Sortable";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -24,8 +24,6 @@ export interface ProjectListProps {
   onReorder: (list: string[]) => void;
   /** Pick the new place of a folder that was moved. */
   onLocate: (path: string) => void;
-  /** Open a terminal in a project, the window staying where it is; only where a window is open. */
-  onTerminal?: (path: string) => void;
 }
 
 /** Asked each time a list mounts, so a moved folder shows up. */
@@ -46,7 +44,7 @@ function useProjectInfo(paths: string[]) {
  * The saved projects, as the welcome screen lists them. Rows open on
  * click or ↵, reorder by dragging, and have hover actions and a right-click menu (also ⇧F10).
  */
-export function ProjectList({ recent, current, away, onOpen, onForget, onReorder, onLocate, onTerminal }: ProjectListProps) {
+export function ProjectList({ recent, current, away, onOpen, onForget, onReorder, onLocate }: ProjectListProps) {
   const info = useProjectInfo(recent);
   // Folders that are gone sink below the rest, each group in the user's own order.
   const gone = (p: string) => info.get(p)?.exists === false;
@@ -92,7 +90,6 @@ export function ProjectList({ recent, current, away, onOpen, onForget, onReorder
             onOpen={onOpen}
             onForget={onForget}
             onLocate={onLocate}
-            onTerminal={onTerminal}
             onMoveToTop={() => onReorder([p, ...recent.filter((x) => x !== p)])}
           />
         ))}
@@ -111,7 +108,6 @@ function ProjectRow({
   onOpen,
   onForget,
   onLocate,
-  onTerminal,
   onMoveToTop,
 }: {
   path: string;
@@ -123,7 +119,6 @@ function ProjectRow({
   onOpen: (p: string) => void;
   onForget: (p: string) => void;
   onLocate: (p: string) => void;
-  onTerminal?: (p: string) => void;
   onMoveToTop: () => void;
 }) {
   const { props, dragging, guard } = useSortableItem(path);
@@ -165,11 +160,6 @@ function ProjectRow({
                 </RowAction>
               ) : (
                 <>
-                  {onTerminal && (
-                    <RowAction variant="subtle" stopPropagation label="New terminal" onClick={() => onTerminal(path)}>
-                      <SquareTerminal />
-                    </RowAction>
-                  )}
                   <RowAction variant="subtle" stopPropagation label={REVEAL_LABEL} onClick={() => revealProject(path)}>
                     <FolderSearch />
                   </RowAction>
@@ -203,11 +193,6 @@ function ProjectRow({
               <FolderOpen /> {openLabel}
               <ContextMenuShortcut>↵</ContextMenuShortcut>
             </ContextMenuItem>
-            {onTerminal && (
-              <ContextMenuItem onSelect={() => onTerminal(path)}>
-                <SquareTerminal /> New Terminal
-              </ContextMenuItem>
-            )}
             <ContextMenuItem onSelect={() => revealProject(path)}>
               <FolderSearch /> {REVEAL_LABEL}
             </ContextMenuItem>

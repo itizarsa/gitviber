@@ -1,4 +1,4 @@
-import { Check, ChevronRight } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { FileIcon, FolderIcon } from "@/components/FileIcon";
 import { StatusLetter } from "@/components/StatusBadge";
@@ -8,9 +8,9 @@ import type { ListFile } from "@/features/viewer/StackedFiles";
 
 /**
  * A section's changed files as a folder tree, under it in the guide's navigator: a click goes to
- * the file's diff. Viewed ones are ticked, as in Changes. Folders fold for the tab's life.
+ * the file's diff. Folders fold for the tab's life.
  */
-export function GuideFiles({ files, viewed, onGo }: { files: ListFile[]; viewed: (f: ListFile) => boolean; onGo: (f: ListFile) => void }) {
+export function GuideFiles({ files, onGo }: { files: ListFile[]; onGo: (f: ListFile) => void }) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
   const rows = useMemo(() => pathTree(files, (f) => f.file.path, { closed: (p) => closed.has(p) }), [files, closed]);
   const fold = (path: string) =>
@@ -45,19 +45,10 @@ export function GuideFiles({ files, viewed, onGo }: { files: ListFile[]; viewed:
               title={r.item.file.path}
               // A file at the top level lines up with folders' names, past their chevron.
               style={indent(r.depth + 1)}
-              className={cn(
-                "flex h-6 w-full min-w-0 items-center gap-1.5 rounded-sm pr-1.5 text-left text-[12px] outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring",
-                viewed(r.item) && "text-muted-foreground",
-              )}
+              className="flex h-6 w-full min-w-0 items-center gap-1.5 rounded-sm pr-1.5 text-left text-[12px] outline-none hover:bg-hover focus-visible:ring-1 focus-visible:ring-ring"
             >
               <FileIcon path={r.item.file.path} />
               <span className="min-w-0 flex-1 truncate">{r.name}</span>
-              {viewed(r.item) && (
-                <>
-                  <Check aria-hidden className="size-3 shrink-0 text-added" />
-                  <span className="sr-only">, viewed</span>
-                </>
-              )}
               <StatusLetter status={r.item.file.status} className="shrink-0" />
             </button>
           ),

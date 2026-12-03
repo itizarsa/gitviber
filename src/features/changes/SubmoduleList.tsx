@@ -1,9 +1,6 @@
-// The repository's submodules and whether each is checked out at the commit it records, with
-// Update to set them up and bring them there (git submodule update --init --recursive).
+// The repository's submodules and whether each is checked out at the commit it records.
 import { FolderGit2 } from "lucide-react";
-import { api, CANCELLED, errorMessage, type RepoStatus } from "@/lib/api";
-import { withNetActivity } from "@/lib/repo/netActivity";
-import { toast } from "@/lib/app/toast";
+import { api, type RepoStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAsyncValue } from "@/hooks/useAsyncValue";
 
@@ -20,19 +17,6 @@ const LOOK: Record<string, [string, string]> = {
   conflict: ["conflicted", "text-removed"],
   ok: ["", ""],
 };
-
-/** Sets up and updates them all, as a network command the top bar shows (with Cancel). */
-export async function updateSubmodules(refresh: () => Promise<void>) {
-  try {
-    await withNetActivity("Update submodules", (op) => api.submoduleUpdate(op));
-    toast("success", "Submodules updated");
-  } catch (e) {
-    if (e === CANCELLED) toast("info", "Submodule update cancelled");
-    else toast("error", "Could not update submodules", errorMessage(e));
-  } finally {
-    await refresh();
-  }
-}
 
 export function SubmoduleList({ submodules }: { submodules: Submodule[] }) {
   return (

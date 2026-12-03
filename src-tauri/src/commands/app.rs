@@ -1,62 +1,11 @@
 use crate::state::{blocking, AppState, Res};
-use crate::{clipboard, errors, git, launch, menu, process, pty, translucency};
-use std::path::Path;
+use crate::{clipboard, errors, git, launch, menu, process, translucency};
 use tauri::{AppHandle, Manager, State};
 
-/// Any folder, unlike the repo commands: the shell can `cd` anywhere the user can anyway.
-/// `integration`: load the shell integration, whose scripts live in the app's cache folder.
-/// `folder`: where the shell it continues was last (a split, a restore), if that's still there.
-#[tauri::command]
-#[allow(clippy::too_many_arguments)]
-pub fn pty_spawn(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    cwd: String,
-    cols: u16,
-    rows: u16,
-    integration: bool,
-    folder: Option<String>,
-    output: tauri::ipc::Channel<tauri::ipc::Response>,
-    exit: tauri::ipc::Channel<Option<pty::Exit>>,
-) -> Res<pty::Spawned> {
-    let cwd = folder.filter(|f| Path::new(f).is_dir()).unwrap_or(cwd);
-    let scripts = integration
-        .then(|| app.path().app_cache_dir().ok())
-        .flatten()
-        .map(|dir| dir.join("shell-integration"));
-    state.ptys.spawn(
-        Path::new(&cwd),
-        cols,
-        rows,
-        scripts.as_deref(),
-        output,
-        exit,
-    )
-}
-
-/// Off the main thread: a paste into a program that isn't reading blocks until it reads.
-#[tauri::command]
-pub async fn pty_write(state: State<'_, AppState>, id: u32, data: String, binary: bool) -> Res<()> {
-    let writer = state.ptys.writer(id)?;
-    blocking(move || pty::write(&writer, &pty::input_bytes(&data, binary))).await
-}
-
-/// Sync, so it runs on the main thread, where AppKit's pasteboard and GTK's clipboard belong.
-#[tauri::command]
-pub fn terminal_paste() -> Res<clipboard::Paste> {
-    clipboard::read()
-}
-
-/// Sync for the same reason as `terminal_paste`.
+/// Sync, so it runs on the main thread, where AppKit's pasteboard belongs.
 #[tauri::command]
 pub fn copy_files(paths: Vec<String>) -> Res<()> {
     clipboard::copy_files(paths)
-}
-
-/// What a program in the terminal copies (OSC 52). Sync for the same reason as `terminal_paste`.
-#[tauri::command]
-pub fn terminal_copy(text: String) -> Res<()> {
-    clipboard::write_text(&text)
 }
 
 /// The window clear with `blur` behind it, or solid: Window opacity and Background blur
@@ -78,46 +27,13 @@ pub async fn take_opened(app: AppHandle) -> Res<crate::opened::Taken> {
     blocking(move || Ok(crate::opened::take(&app))).await
 }
 
-#[tauri::command]
-pub fn keep_dropped(paths: Vec<String>) -> Vec<String> {
-    clipboard::keep_dropped(paths)
-}
-
-#[tauri::command]
-pub fn pty_resize(state: State<'_, AppState>, id: u32, cols: u16, rows: u16) -> Res<()> {
-    state.ptys.resize(id, cols, rows)
-}
-
-#[tauri::command]
-pub fn pty_ack(state: State<'_, AppState>, id: u32, bytes: usize) {
-    state.ptys.ack(id, bytes)
-}
-
-#[tauri::command]
-pub fn pty_cwd(state: State<'_, AppState>, id: u32) -> Option<String> {
-    state.ptys.cwd(id).map(|p| p.to_string_lossy().into_owned())
-}
-
-#[tauri::command]
-pub fn pty_kill(state: State<'_, AppState>, id: u32) {
-    state.ptys.kill(id)
-}
-
-/// How many terminals (of `ids`, or all) are running a command, which restarting the app or
-/// killing them would stop.
-#[tauri::command]
-pub fn pty_busy(state: State<'_, AppState>, ids: Option<Vec<u32>>) -> usize {
-    state.ptys.busy(ids.as_deref())
-}
-
 /// The page saved what it keeps on the way out (quit.rs).
 #[tauri::command]
 pub fn quit(app: AppHandle) {
     app.exit(0);
 }
 
-/// Files and folders dropped on the window away from the terminal panes: opened as `gitviber
-/// <path>` opens them (lib/terminal/pasteInput).
+/// Files and folders dropped on the window: opened as `gitviber <path>` opens them.
 #[tauri::command]
 pub fn open_dropped(app: AppHandle, paths: Vec<String>) {
     crate::opened::push(&app, paths.into_iter().map(Into::into).collect());

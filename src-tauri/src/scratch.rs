@@ -9,7 +9,7 @@ pub(crate) struct ScratchDir(Option<PathBuf>);
 
 impl ScratchDir {
     pub(crate) fn new(purpose: &str) -> Result<Self, String> {
-        let name = crate::local_socket::random_hex(8).ok_or("could not name a temporary folder")?;
+        let name = random_hex(8).ok_or("could not name a temporary folder")?;
         let dir = std::env::temp_dir().join(format!("gitviber-{purpose}-{name}"));
         let mut builder = std::fs::DirBuilder::new();
         std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -34,12 +34,6 @@ impl ScratchDir {
         self.0
             .as_deref()
             .expect("a ScratchDir has its folder until it's kept or dropped")
-    }
-
-    /// Leaves the folder in place: for a file a program reads after this returns, which `sweep`
-    /// removes once it's older than that program could still want it.
-    pub(crate) fn keep(mut self) {
-        self.0 = None;
     }
 }
 
@@ -82,6 +76,16 @@ impl Drop for ScratchDir {
     }
 }
 
+/// `n` random bytes, in hex.
+fn random_hex(n: usize) -> Option<String> {
+    use std::io::Read;
+    let mut bytes = vec![0u8; n];
+    std::fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut bytes))
+        .ok()?;
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -100,16 +104,5 @@ mod tests {
         sweep("sweep-test", Duration::from_secs(3600));
         assert!(!old.path().exists());
         assert!(new.path().exists() && other.path().exists());
-    }
-
-    #[test]
-    fn a_kept_folder_outlives_its_scratch_dir() {
-        let dir = ScratchDir::new("keep-test").unwrap();
-        let path = dir.path().to_path_buf();
-        dir.keep();
-        assert!(path.is_dir());
-        std::fs::remove_dir_all(path).unwrap();
-        let gone = ScratchDir::new("keep-test").unwrap().path().to_path_buf();
-        assert!(!gone.exists());
     }
 }

@@ -1,5 +1,5 @@
 import { ask } from "@/lib/app/ask";
-import { ChevronRight, Copy, File, FilePlus, FolderPlus, FolderSearch, GitCompare, History, Pencil, SquareDashedMousePointer, Trash2, Undo2 } from "lucide-react";
+import { ChevronRight, Copy, File, FilePlus, FolderPlus, FolderSearch, GitCompare, History, Pencil, SquareDashedMousePointer, Trash2 } from "lucide-react";
 import { Fragment, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { useListFilter } from "@/components/ListFilter";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuShortcut, ContextMenuTrigger } from "@/components/ui/context-menu";
@@ -138,7 +138,7 @@ export function FileTree({ status, revision, activeKey, onOpen, onHover, onPathM
     // Only on the way out.
   }, [filtering]);
 
-  const { fileStatus, dirtyDirs, discardable } = useMemo(() => {
+  const { fileStatus, dirtyDirs } = useMemo(() => {
     const fileStatus = new Map<string, ChangeStatus>();
     for (const f of [...(status?.staged ?? []), ...(status?.unstaged ?? []), ...(status?.conflicted ?? [])]) {
       fileStatus.set(f.path, f.status);
@@ -148,9 +148,7 @@ export function FileTree({ status, revision, activeKey, onOpen, onHover, onPathM
       const parts = path.split("/");
       for (let i = 1; i < parts.length; i++) dirtyDirs.add(parts.slice(0, i).join("/"));
     }
-    // Same rule as the Changes panel: only tracked worktree edits can be restored.
-    const discardable = new Set((status?.unstaged ?? []).filter((f) => f.status !== "?").map((f) => f.path));
-    return { fileStatus, dirtyDirs, discardable };
+    return { fileStatus, dirtyDirs };
   }, [status]);
 
   // What's on screen, top to bottom: arrow keys walk this list.
@@ -276,23 +274,6 @@ export function FileTree({ status, revision, activeKey, onOpen, onHover, onPathM
     new Set(gone.map((e) => dirname(e.path))).forEach((d) => loadDir(d));
   };
 
-  const discard = async (list: Entry[]) => {
-    const what = list.length > 1 ? `${list.length} files` : list[0].path;
-    const ok = await ask(`Discard changes to ${what}? ${list.length > 1 ? "Their current versions are" : "Its current version is"} moved to the Trash.`, {
-      title: "Discard changes",
-      kind: "warning",
-      okLabel: "Discard",
-    });
-    if (!ok) return;
-    try {
-      await api.discard(list.map((e) => e.path));
-      // The file watcher refreshes after an undo writes the file back.
-      toast("success", `Discarded ${what}`, list.length > 1 ? "The old versions are in the Trash." : "The old version is in the Trash.");
-    } catch (err) {
-      toast("error", "Discard failed", errorMessage(err));
-    }
-  };
-
   const onKeyDown = (ev: React.KeyboardEvent) => {
     if (ev.target !== ev.currentTarget || editing) return;
     if (isMenuKey(ev)) {
@@ -351,7 +332,6 @@ export function FileTree({ status, revision, activeKey, onOpen, onHover, onPathM
   const targets = t && picked?.paths.has(t.path) && pickedEntries.length > 1 ? pickedEntries : t ? [t] : [];
   const multi = targets.length > 1;
   const targetFiles = targets.filter((e) => !e.isDir);
-  const targetDiscardable = targets.filter((e) => discardable.has(e.path));
   const menuDir = t ? (t.isDir && !multi ? t.path : null) : "";
   // Two files picked compare with each other, as listed; one compares with the file Select for Compare picked.
   const pair = multi && targets.length === 2 && targetFiles.length === 2 ? targetFiles : null;
@@ -517,11 +497,6 @@ export function FileTree({ status, revision, activeKey, onOpen, onHover, onPathM
             {!multi && (
               <ContextMenuItem keepFocus onSelect={() => startEditing({ mode: "rename", entry: t })}>
                 <Pencil /> Rename…{renameKey && <ContextMenuShortcut>{renameKey}</ContextMenuShortcut>}
-              </ContextMenuItem>
-            )}
-            {targetDiscardable.length > 0 && (
-              <ContextMenuItem onSelect={() => discard(targetDiscardable)}>
-                <Undo2 /> {targetDiscardable.length > 1 ? `Discard Changes to ${targetDiscardable.length} Files` : "Discard Changes"}
               </ContextMenuItem>
             )}
             <ContextMenuItem onSelect={() => remove(targets)}>

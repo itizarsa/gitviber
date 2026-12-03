@@ -107,7 +107,7 @@ fn run(timeout: Duration) -> Result<(), String> {
 }
 
 /// $SHELL, else the one passwd(5) records for the user, else /bin/sh: many Linux systems have
-/// no zsh. The terminal's pty is given the same one, so a `chsh` reaches both at once.
+/// no zsh.
 pub fn login_shell() -> OsString {
     std::env::var_os("SHELL")
         .filter(|s| runnable(Path::new(s)))

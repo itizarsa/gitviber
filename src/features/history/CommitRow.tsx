@@ -1,5 +1,4 @@
 import { Cloud, Sparkles, Tag } from "lucide-react";
-import { useDraggable } from "@dnd-kit/core";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { RowFilter } from "@/components/RowFilter";
@@ -14,7 +13,6 @@ import { FileIcon } from "@/components/FileIcon";
 import { LineCounts, PathLabel, StatusLetter } from "@/components/StatusBadge";
 import { sumLines } from "@/features/changes/changeList";
 import { SectionBtn } from "@/features/changes/ChangeRows";
-import type { DropAt } from "./edits";
 import { groupRefs } from "./groupRefs";
 
 /** Blame's link to a commit: open it and `path` (the file's name there). `id` is new per click. */
@@ -33,9 +31,6 @@ export function CommitRow({
   onPoint,
   open,
   picked,
-  draggable,
-  dragged,
-  dropAt,
   reveal,
   onClick,
   onMenu,
@@ -56,9 +51,6 @@ export function CommitRow({
   open: boolean;
   /** One of several commits picked together. */
   picked: boolean;
-  draggable: boolean;
-  dragged: boolean;
-  dropAt?: DropAt["where"];
   reveal: Reveal | null;
   onClick: (e: React.MouseEvent<HTMLElement>) => void;
   onMenu: () => void;
@@ -74,7 +66,6 @@ export function CommitRow({
   onExplain: () => void;
 }) {
   const [files, setFiles] = useState<FileChange[] | null>(null);
-  const drag = useDraggable({ id: commit.sha, disabled: !draggable });
   const revealed = useRef<number | null>(null);
 
   useEffect(() => {
@@ -119,8 +110,6 @@ export function CommitRow({
         <ContextMenu>
           <ContextMenuTrigger asChild>
             <div
-              ref={drag.setNodeRef}
-              {...drag.listeners}
               role="treeitem"
               aria-level={1}
               aria-expanded={open}
@@ -133,8 +122,6 @@ export function CommitRow({
               className={cn(
                 "relative flex cursor-pointer items-start gap-2.5 py-1.5 pr-2 pl-3 outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset data-[state=open]:bg-hover",
                 picked ? "bg-primary/15" : open ? "bg-active" : "hover:bg-hover focus:bg-hover",
-                dragged && "opacity-50",
-                dropAt === "onto" && "bg-primary/15 ring-1 ring-primary ring-inset",
               )}
             >
               <span
@@ -177,7 +164,6 @@ export function CommitRow({
           {menu}
         </ContextMenu>
       </div>
-      {(dropAt === "above" || dropAt === "below") && <span className={cn("absolute inset-x-0 z-20 h-0.5 bg-primary", dropAt === "above" ? "-top-px" : "-bottom-px")} />}
       {open && (
         <div className="border-y border-border py-0.5">
           {!files && <div className="py-1 pl-8 text-[11.5px] text-subtle">Loading…</div>}

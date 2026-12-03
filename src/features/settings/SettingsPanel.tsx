@@ -1,17 +1,15 @@
 import { ask } from "@/lib/app/ask";
-import { Code2, GitBranch, GitCompareArrows, Keyboard, Palette, RotateCcw, ScanSearch, Sparkles, SquareArrowOutUpRight, SquareTerminal } from "lucide-react";
+import { Code2, GitCompareArrows, Keyboard, Palette, RotateCcw, ScanSearch, Sparkles, SquareArrowOutUpRight } from "lucide-react";
 import { resetSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
 import { GroupLabel } from "./controls";
 import { AppearanceSection } from "./sections/Appearance";
 import { EditorSection } from "./sections/Editor";
 import { DiffSection } from "./sections/Diff";
-import { GitSection } from "./sections/Git";
 import { CommitSection } from "./sections/Commit";
 import { ReviewSection } from "./sections/Review";
 import { OpenInSection } from "./sections/OpenIn";
 import { type Recording, ShortcutsSection } from "./sections/Shortcuts";
-import { TerminalSection } from "./sections/Terminal";
 
 const SECTIONS = [
   { id: "appearance", label: "Appearance", icon: Palette, group: "General" },
@@ -19,8 +17,6 @@ const SECTIONS = [
   { id: "openIn", label: "Open In", icon: SquareArrowOutUpRight, group: "General" },
   { id: "editor", label: "Editor", icon: Code2, group: "Workspace" },
   { id: "diff", label: "Diff", icon: GitCompareArrows, group: "Workspace" },
-  { id: "terminal", label: "Terminal", icon: SquareTerminal, group: "Workspace" },
-  { id: "git", label: "Git", icon: GitBranch, group: "Git" },
   { id: "commit", label: "Agent", icon: Sparkles, group: "Git" },
   { id: "review", label: "Explain Commit", icon: ScanSearch, group: "Git" },
 ] as const;
@@ -37,7 +33,6 @@ export const isSection = (id: unknown): id is Section => SECTIONS.some((s) => s.
 export function SettingsPanel({
   section,
   onSection,
-  main,
   recording,
   setRecording,
   Title,
@@ -46,8 +41,6 @@ export function SettingsPanel({
 }: {
   section: Section;
   onSection: (s: Section) => void;
-  /** The open project's main worktree, for its own settings; null with none open. */
-  main: string | null;
   recording: Recording;
   setRecording: (r: Recording) => void;
   Title: React.ComponentType<{ className?: string; children: React.ReactNode }>;
@@ -56,7 +49,7 @@ export function SettingsPanel({
 }) {
   const current = SECTIONS.find((s) => s.id === section);
   const resetAll = async () => {
-    const ok = await ask("Reset every setting, including keyboard shortcuts, to its default? Your own Open in apps and the repositories you sign off in stay.", { title: "Reset settings", kind: "warning", okLabel: "Reset" });
+    const ok = await ask("Reset every setting, including keyboard shortcuts, to its default? Your own Open in apps stay.", { title: "Reset settings", kind: "warning", okLabel: "Reset" });
     if (ok) resetSettings();
   };
   return (
@@ -95,9 +88,6 @@ export function SettingsPanel({
           {section === "appearance" && <AppearanceSection />}
           {section === "editor" && <EditorSection />}
           {section === "diff" && <DiffSection />}
-          {section === "terminal" && <TerminalSection />}
-          {/* Keyed: the settings window stays open as the workspace opens another project. */}
-          {section === "git" && <GitSection key={main} />}
           {section === "commit" && <CommitSection />}
           {section === "review" && <ReviewSection />}
           {section === "openIn" && <OpenInSection />}

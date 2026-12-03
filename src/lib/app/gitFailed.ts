@@ -1,7 +1,6 @@
 import { api, errorMessage } from "../api";
-import { explainGitError, type GitFix, SIGNING_HELP } from "../git/gitErrors";
+import { explainGitError, type GitFix } from "../git/gitErrors";
 import { runCommand } from "../commands/keybindings";
-import { askForIdentity } from "./identity";
 import { explainedError, failed, toast, type ToastAction } from "./toast";
 
 /** The buttons for each way out that a caller can take, or a function of git's words that picks them. */
@@ -10,15 +9,6 @@ export type GitFixes = Partial<Record<GitFix, ToastAction[] | ((message: string)
 /** The ways out that fit wherever the failure happens; `target` is what git's words named. */
 const always = (target = ""): Partial<Record<GitFix, ToastAction[]>> => ({
   conflicted: [{ label: "Open Changes", run: () => runCommand("view.changes") }],
-  identity: [{ label: "Set name and email", run: askForIdentity }],
-  signing: [{ label: "Signing guide", run: () => void api.openUrl(SIGNING_HELP).catch(failed("Could not open the link")) }],
-  "index-lock": [
-    {
-      label: "Remove lock",
-      run: () =>
-        void api.removeIndexLock(target).then(() => toast("success", "Index lock removed", "Try again now."), failed("Could not remove the lock")),
-    },
-  ],
   secret: target ? [{ label: "Open on GitHub", run: () => void api.openUrl(target).catch(failed("Could not open the link")) }] : [],
 });
 

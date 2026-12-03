@@ -117,8 +117,8 @@ async function boot(label: Label): Promise<SettingsModule> {
 
 const stored = () => JSON.parse(store.get("gitviber.settings.v2") ?? "null");
 const pick = (s: SettingsModule) => {
-  const { codeFontSize, uiScale, wordWrap, blame, suggestEfforts, suggestModels, appearance, signOffRepos } = s.getSettings();
-  return { codeFontSize, uiScale, wordWrap, blame, suggestEfforts, suggestModels, appearance, signOffRepos };
+  const { codeFontSize, uiScale, wordWrap, blame, suggestEfforts, suggestModels, appearance, quickOpenHide } = s.getSettings();
+  return { codeFontSize, uiScale, wordWrap, blame, suggestEfforts, suggestModels, appearance, quickOpenHide };
 };
 
 /** A patch from one of a handful of the settings either window changes. */
@@ -172,12 +172,13 @@ test("Reset all settings in the settings window keeps what the user built up, in
   reset();
   const main = await boot("main");
   const win = await boot("settings");
-  main.updateSettings({ signOffRepos: ["/r"], wordWrap: true, suggestEfforts: { claude: "max" } });
+  const app = { id: "a", name: "A", command: "a" };
+  main.updateSettings({ openInCustom: [app], wordWrap: true, suggestEfforts: { claude: "max" } });
   await deliver();
   win.resetSettings();
   await deliver();
   for (const s of [main, win]) {
-    assert.deepEqual(s.getSettings().signOffRepos, ["/r"]);
+    assert.deepEqual(s.getSettings().openInCustom, [app]);
     assert.deepEqual(s.getSettings().suggestEfforts, {});
   }
   assert.deepEqual(pick(main), pick(win));

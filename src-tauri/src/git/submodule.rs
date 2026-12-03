@@ -1,7 +1,6 @@
 //! Submodules and updating them.
 
-use super::{command, run_text};
-use crate::network::{self, Net};
+use super::run_text;
 use serde::Serialize;
 use std::path::Path;
 
@@ -40,11 +39,4 @@ pub fn submodules(repo: &Path) -> Result<Vec<Submodule>, String> {
             })
         })
         .collect())
-}
-
-/// Sets up and checks out every submodule at the commit the repository records, nested ones
-/// too, fetching what's missing.
-pub fn submodule_update(repo: &Path, net: &Net) -> Result<(), String> {
-    let args = ["submodule", "update", "--init", "--recursive", "--progress"];
-    network::run(command(repo, &args), "git submodule update", net, None).map(|_| ())
 }

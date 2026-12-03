@@ -8,7 +8,6 @@ import { failed, toast, type ToastAction } from "@/lib/app/toast";
 import { createStore } from "@/lib/store";
 import type { Recording } from "./sections/Shortcuts";
 import { type Section, SettingsPanel } from "./SettingsPanel";
-import { useShareWithSettingsWindow } from "./SettingsWindow";
 
 // Open state lives outside React so the top bar and ⌘, can open it from anywhere.
 const openSection = createStore<Section | null>(null);
@@ -35,12 +34,10 @@ export function warnOldClaude() {
   toast("info", "Claude Code is out of date", "It doesn't know the flags that make suggestions faster, so it ran without them. Run `claude update` in Terminal to get them.");
 }
 
-/** `main`: the open project's main worktree, for its own settings; null with none open. */
-export function SettingsDialog({ main }: { main: string | null }) {
+export function SettingsDialog() {
   const section = openSection.use();
   const [recording, setRecording] = useState<Recording>(null);
   const content = useRef<HTMLDivElement>(null);
-  useShareWithSettingsWindow(main);
 
   const toWindow = (section: Section) => {
     setOpen(null);
@@ -67,7 +64,6 @@ export function SettingsDialog({ main }: { main: string | null }) {
           <SettingsPanel
             section={section}
             onSection={setOpen}
-            main={main}
             recording={recording}
             setRecording={setRecording}
             Title={DialogTitle}

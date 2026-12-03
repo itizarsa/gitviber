@@ -106,8 +106,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &b.command("workbench.quickOpen", "Open File…")?,
             &b.command("workbench.openChange", "Open Changed File…")?,
             &sep()?,
-            &b.command("terminal.new", "New Terminal")?,
-            &sep()?,
             &b.command("file.save", "Save")?,
             &b.command("tab.close", "Close Tab")?,
             &b.command("tab.reopenClosed", "Reopen Closed Tab")?,
@@ -150,7 +148,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &sep()?,
             &b.command("view.toggleSidebar", "Toggle Sidebar")?,
             &b.command("view.moveSidebar", "Move Sidebar Left / Right")?,
-            &b.command("terminal.toggle", "Toggle Terminal")?,
             &sep()?,
             &b.command("view.focusGitPanel", "Focus Git Panel")?,
             &b.command("view.focusCode", "Focus Code View")?,
@@ -183,7 +180,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         &[
             &b.command("review.nextFile", "Next Changed File")?,
             &b.command("review.prevFile", "Previous Changed File")?,
-            &b.command("review.toggleViewed", "Toggle File Viewed")?,
             &sep()?,
             &b.command("diff.nextChange", "Next Change")?,
             &b.command("diff.prevChange", "Previous Change")?,
@@ -191,24 +187,6 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &b.command("tab.next", "Next Tab")?,
             &b.command("tab.prev", "Previous Tab")?,
             &b.command("tab.last", "Last Tab")?,
-        ],
-    )?;
-
-    let git = submenu(
-        "Git",
-        &[
-            &b.command("git.commit", "Commit")?,
-            &b.command("git.suggestMessage", "Suggest Commit Message")?,
-            &b.command("git.toggleStage", "Stage / Unstage Changes")?,
-            &b.command("git.discard", "Discard Changes")?,
-            &sep()?,
-            &b.command("diff.stageChange", "Stage Change or Selected Lines")?,
-            &b.command("diff.unstageChange", "Unstage Change or Selected Lines")?,
-            &b.command("diff.discardChange", "Discard Change or Selected Lines")?,
-            &sep()?,
-            &b.command("git.fetch", "Fetch")?,
-            &b.command("git.pull", "Pull")?,
-            &b.command("git.push", "Push")?,
         ],
     )?;
 
@@ -243,10 +221,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
         help.set_as_help_menu_for_nsapp()?;
     }
 
-    let menu = Menu::with_items(
-        app,
-        &[&app_menu, &file, &edit, &view, &go, &git, &window, &help],
-    )?;
+    let menu = Menu::with_items(app, &[&app_menu, &file, &edit, &view, &go, &window, &help])?;
     app.manage(Handles {
         items: b.items,
         recent,

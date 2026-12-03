@@ -14,7 +14,7 @@ import { lineInView } from "@/features/viewer/activeEditor";
 import { OpenInButton } from "./OpenIn";
 
 /** `active`: the open tab's selection, which Open In shows in the worktree it opens. */
-export function StatusBar({ repo, reviewed, active }: { repo: ReturnType<typeof useRepo>; reviewed: number; active: Selection | undefined }) {
+export function StatusBar({ repo, active }: { repo: ReturnType<typeof useRepo>; active: Selection | undefined }) {
   const s = useSettings();
   const language = useShownLanguage();
   const wrapKey = useShortcut("editor.toggleWrap");
@@ -44,8 +44,7 @@ export function StatusBar({ repo, reviewed, active }: { repo: ReturnType<typeof 
       )}
       {totals.files > 0 && (
         <span>
-          {totals.files} changed · <span className="font-mono text-added">+{totals.add}</span> <span className="font-mono text-removed">-{totals.del}</span> · {reviewed}/
-          {totals.files} reviewed
+          {totals.files} changed · <span className="font-mono text-added">+{totals.add}</span> <span className="font-mono text-removed">-{totals.del}</span>
         </span>
       )}
       <span className="ml-auto">{s.dark ? SYNTAX_THEMES[s.syntaxTheme] : LIGHT_SYNTAX_THEMES[s.lightSyntaxTheme]}</span>

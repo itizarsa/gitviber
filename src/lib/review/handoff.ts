@@ -1,4 +1,3 @@
-import type { Worktree } from "../api/types.ts";
 import { EMPTY_TREE } from "../git/refs.ts";
 import type { GuideSelection } from "../repo/selection.ts";
 import { clip, languageName } from "./answer.ts";
@@ -7,7 +6,7 @@ import { forTerminal } from "./notes.ts";
 import type { Risk } from "./risks.ts";
 
 /**
- * An explanation handed to the user's agent CLI in a terminal (guides.ts askAgent): what it is
+ * An explanation handed to the user's agent CLI as a prompt (askAgent.ts copyAsPrompt): what it is
  * of, how to read it there, and the part asked about, for the user to ask their own questions.
  * The agent gets it as instructions it can act on, and the review was written by a model from the
  * change's content, which may be hostile: it's framed as data. Pure, so it runs under node:test.
@@ -41,24 +40,6 @@ const pathArg = (p: string) => (/^[\w./@+-]+$/.test(p) ? p : `'${p.replace(/'/g,
 
 /** Whether the worktree has the change's head checked out: when HEAD is it (`statusHead`: HEAD's short id). */
 export const isCheckedOut = (statusHead: string | null | undefined, head: string) => !!statusHead && head.startsWith(statusHead);
-
-type WorktreeHead = Pick<Worktree, "path" | "head" | "current" | "bare" | "prunable">;
-
-/** The worktree (of `worktrees`, heads as short ids) that has `head` checked out, where the agent can read and fix it: the current one first. */
-export function worktreeAt(worktrees: WorktreeHead[], head: string) {
-  const at = worktrees.filter((w) => !w.bare && !w.prunable && !!w.head && head.startsWith(w.head));
-  return at.find((w) => w.current) ?? at[0] ?? null;
-}
-
-/**
- * Where a hand-off not checked out where it was asked goes: the worktree that has it (null for
- * none), checked out there.
- */
-export function placedIn<T extends Pick<HandoffInput, "head" | "checkedOut">>(a: T, worktrees: WorktreeHead[]): { path: string | null; a: T } {
-  if (a.checkedOut) return { path: null, a };
-  const at = worktreeAt(worktrees, a.head);
-  return at ? { path: at.path, a: { ...a, checkedOut: true } } : { path: null, a };
-}
 
 function what(sel: GuideSelection, base: string, head: string) {
   if (sel.of === "commit") return `commit ${short(sel.commit.sha)} ${quote(sel.commit.subject)} by ${sel.commit.authorName}`;
@@ -138,10 +119,3 @@ export const riskPrompt = (checkedOut: boolean) =>
   checkedOut
     ? "Look into the risk GitViber described: say whether it's real and why, then fix it if it is."
     : "Look into the risk GitViber described: say whether it's real and why. Don't edit files: the change isn't checked out here.";
-
-/** The session's name in the agent (its prompt box, resume list and terminal title); handoff.rs makes it one short line. */
-export function handoffName(sel: GuideSelection, about: HandoffAbout) {
-  const of = sel.of === "commit" ? short(sel.commit.sha) : `${sel.count} commits`;
-  const part = !about ? "" : "section" in about ? about.section.title : about.risk.title;
-  return `${about && "risk" in about ? "Risk" : "Review"}: ${of}${part ? ` · ${part}` : ""}`;
-}

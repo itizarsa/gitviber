@@ -1,42 +1,12 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  ChevronDown,
-  CloudOff,
-  GitMerge,
-  GitPullRequestArrow,
-  Loader2,
-  RefreshCw,
-  X,
-} from "lucide-react";
+import { GitBranch } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Wordmark } from "@/components/Logo";
-import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { DisabledTip, Tip } from "@/components/ui/tooltip";
-import { api, cancelNetwork } from "@/lib/api";
-import { toast } from "@/lib/app/toast";
-import { folderName } from "@/lib/path";
-import { useCommands } from "@/lib/commands/keybindings";
-import { openTerminal } from "@/lib/terminal/terminals";
-import { useNetActivity } from "@/lib/repo/netActivity";
 import type { RepoData } from "@/lib/repo/useRepo";
-import { forgetRemoteTags } from "@/lib/repo/remoteTags";
-import { type BranchDialog, BranchDialogs } from "@/features/branches/BranchDialogs";
-import { BranchPicker } from "@/features/branches/BranchPicker";
-import { PushMenu } from "./PushMenu";
-import { PublishButton } from "./PublishButton";
-import { useRepoActions } from "./useRepoActions";
-import { openWorktreeDialog, WorktreeDialogs } from "@/features/worktrees/WorktreeDialogs";
 import { WorktreePicker } from "@/features/worktrees/WorktreePicker";
 
 interface Props {
   repo: RepoData;
-  /** The worktree open in the window. */
-  root: string;
-  /** The main worktree: the project this window belongs to, even inside a linked worktree. */
-  main: string;
   onOpenRepo: (path?: string) => Promise<unknown>;
 }
 
@@ -60,51 +30,20 @@ function useFullscreen() {
 }
 
 /**
- * The window's title bar: project / branch breadcrumb on the left (after the traffic
- * lights), sync actions and settings on the right. Empty space drags the window.
+ * The window's title bar: the branch and worktree on the left (after the traffic lights).
+ * Empty space drags the window.
  * Its 40px height matches the native title bar (a compact toolbar, see titlebar.rs), whose
  * traffic lights end at 66pt; the 86px left inset clears them. Full screen moves them out
  * of the window, so the inset goes too, as it does off macOS. The traffic lights ignore page zoom, so both are
  * divided by --ui-scale to stay in points (the height only grows: at 150% a 40pt bar can't
  * fit its buttons).
  */
-export function TopBar({ repo, root, main, onOpenRepo }: Props) {
+export function TopBar({ repo, onOpenRepo }: Props) {
   const { status, branches, worktrees } = repo;
-  const [branchDialog, setBranchDialog] = useState<BranchDialog | null>(null);
-  const net = useNetActivity();
   const fullscreen = useFullscreen();
-
-  // A branch another worktree holds can't be switched to here, so the pick opens that worktree.
-  // Say why, and leave a way back: the window changed folders without being asked to.
-  const openHolder = async (path: string, branch: string) => {
-    const from = root;
-    // The branch it was on names where Back goes better than a folder that may not say.
-    const was = status?.branch ?? folderName(from);
-    if (!(await onOpenRepo(path))) return;
-    toast("info", `Opened ${folderName(path)}`, `${branch} is checked out there, and git keeps a branch in one worktree.`, { label: `Back to ${was}`, run: () => void onOpenRepo(from) });
-  };
-
-  const { busy, run, runNet, pull, sync, branchTerminal, deleteBranch, cleanUp, publish, publishTo, merge, rebase, push, pushAhead, switchBranch, switchRemote, detachHere, pruneHolder, moveMainBack, removeWorktree, unlockWorktree } = useRepoActions(repo, root, main);
-
-  const activity = busy ?? net?.label;
-  const progress = net?.progress ? `${net.progress.phase}${net.progress.percent !== null ? ` ${net.progress.percent}%` : ""}` : "";
   // Mid-rebase git has HEAD detached; the branch it's rebasing is what the user is on.
   const rebasing = status?.operation?.kind === "rebase" ? status.operation.subject : null;
   const branchName = status?.branch ?? (rebasing ? `rebasing ${rebasing}` : status?.head ? `detached @ ${status.head}` : "…");
-  const tracked = !!status?.upstream && !status.upstreamGone;
-  // A fork's pull request checked out (github/checkout.rs) pulls from its refs/pull/<n>/head.
-  const pullable = tracked || !!status?.follows;
-  const gone = status?.upstreamGone ? `${status.upstream} isn't on the remote (deleted, or never pushed)` : null;
-
-  useCommands({
-    "git.fetch": busy ? undefined : () => runNet("Fetch", api.fetch),
-    "git.pull": busy || !pullable ? undefined : () => pull("ff"),
-    // With no upstream yet, pushing is publishing, where Publish would without asking.
-    "git.push": busy || status?.follows ? undefined : tracked ? () => push() : publishTo ? () => publish(publishTo) : undefined,
-    "git.sync": busy || !tracked ? undefined : () => sync(),
-    "git.newBranch": () => setBranchDialog({ kind: "new", base: status?.branch ? `refs/heads/${status.branch}` : "HEAD" }),
-    "git.newWorktree": () => openWorktreeDialog({ kind: "new" }),
-  });
 
   return (
     <header
@@ -113,146 +52,13 @@ export function TopBar({ repo, root, main, onOpenRepo }: Props) {
     >
       <Wordmark />
       <div className="mx-2 h-4 w-px bg-border-strong" />
-      <BranchPicker
-        main={main}
-        label={branchName}
-        branches={branches}
-        worktrees={worktrees}
-        current={status?.branch ?? null}
-        onSwitch={switchBranch}
-        onSwitchRemote={switchRemote}
-        onCreate={(name) => run("Create branch", () => api.switchBranch(name, true), `Switched to new branch ${name}`)}
-        onMerge={merge}
-        onRebase={(name) => void rebase(name)}
-        onTerminal={branchTerminal}
-        onOpenWorktree={openHolder}
-        onDetach={detachHere}
-        onPruneHolder={pruneHolder}
-        onMainBack={moveMainBack}
-        onDelete={deleteBranch}
-        onCleanUp={cleanUp}
-        onRename={(branch) => setBranchDialog({ kind: "rename", branch })}
-        onNewBranch={(base) => setBranchDialog({ kind: "new", base })}
-        onSetUpstream={(branch) => setBranchDialog({ kind: "upstream", branch })}
-        onUnsetUpstream={(b) => run("Unset upstream", () => api.setUpstream(b.name, null), `${b.name} no longer tracks ${b.upstream}`)}
-      />
-      {branchDialog && <BranchDialogs main={main} dialog={branchDialog} branches={branches} onClose={() => setBranchDialog(null)} run={run} runNet={runNet} />}
-      <WorktreePicker
-        worktrees={worktrees}
-        branches={branches}
-        onOpen={onOpenRepo}
-        onTerminal={openTerminal}
-        onMerge={merge}
-        onRemove={removeWorktree}
-        onRename={(worktree) => openWorktreeDialog({ kind: "rename", worktree })}
-        onLock={(worktree) => openWorktreeDialog({ kind: "lock", worktree })}
-        onUnlock={unlockWorktree}
-        onNew={() => openWorktreeDialog({ kind: "new" })}
-        onMainBack={moveMainBack}
-      />
-      <WorktreeDialogs branches={branches} main={main} run={run} onOpen={onOpenRepo} />
-      {status && !tracked && !status.follows && status.branch && (
-        <span className="flex shrink-0 items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] text-subtle select-none">
-          <CloudOff className="size-3" /> Not published
-        </span>
-      )}
-
-      {/* Filler: grabbing the bar anywhere empty moves the window. A running command shows at
-          its right end, so starting or ending one never shifts the buttons around it (a click
-          meant for × once landed on the button beside it), and its text truncates, not the bar.
-          History's tag pushes show here too: `net` is whichever network command runs. */}
-      <div data-tauri-drag-region className="flex min-w-4 flex-1 items-center justify-end self-stretch overflow-hidden">
-        {activity && (
-          <span className="mr-1.5 flex min-w-0 items-center gap-1.5 text-[11.5px] text-muted-foreground select-none">
-            <Loader2 className="size-3.5 shrink-0 animate-spin" />
-            <span
-              role="progressbar"
-              aria-label={activity}
-              aria-valuetext={`${activity}… ${progress}`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={net?.progress?.percent ?? undefined}
-              className="min-w-0 truncate tabular-nums"
-              title={`${activity}… ${progress}`}
-            >
-              {activity}… <span className="text-subtle">{progress}</span>
-            </span>
-            {net && (
-              <Tip label={net.progress?.cancellable === false ? "Too late to cancel: git is updating your files" : `Cancel ${net.label.toLowerCase()}`}>
-                <span className="shrink-0">
-                  <Button variant="ghost" size="icon-sm" aria-label="Cancel" disabled={net.progress?.cancellable === false} onClick={() => void cancelNetwork(net.op)}>
-                    <X />
-                  </Button>
-                </span>
-              </Tip>
-            )}
-          </span>
-        )}
-      </div>
-
-      <Tip label="Fetch">
-        <Button variant="ghost" size="icon" disabled={!!busy} onClick={() => runNet("Fetch", api.fetch)}>
-          <RefreshCw />
-        </Button>
-      </Tip>
-      <div className="flex">
-        <DisabledTip label={gone ?? "Pull (fast-forward only)"} disabled={!!gone} className="flex rounded-l-md rounded-r-none">
-          <Button variant="secondary" className="rounded-r-none" disabled={!!busy || !pullable} onClick={() => pull("ff")}>
-            <ArrowDownToLine /> Pull
-            {!!status?.behind && <span className="font-mono text-[10.5px] text-primary">{status.behind}</span>}
-          </Button>
-        </DisabledTip>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="secondary" className="w-5 rounded-l-none border-l-0 px-0" disabled={!!busy || !pullable} aria-label="More pull options">
-              <ChevronDown className="size-3" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuLabel>When branches have diverged</DropdownMenuLabel>
-            <DropdownMenuItem onSelect={() => pull("merge")}>
-              <GitMerge /> Pull with merge
-            </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => pull("rebase")}>
-              <GitPullRequestArrow /> Pull with rebase
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      {tracked && status ? (
-        // Where the push lands, which a fork can set apart from where it pulls (upstream/dev
-        // pulled, origin/dev pushed). Not there yet: the push creates it.
-        <div className="flex">
-          <Tip label={status.push?.branch ? `Push to ${status.push.branch}` : `Push to ${status.push?.remote ?? "the remote"} (creates the branch there)`}>
-            <Button variant={pushAhead !== 0 ? "default" : "secondary"} className="rounded-r-none" disabled={!!busy} onClick={() => push()}>
-              <ArrowUpFromLine /> Push
-              {!!pushAhead && <span className="font-mono text-[10.5px]">{pushAhead}</span>}
-            </Button>
-          </Tip>
-          <PushMenu
-            primary={pushAhead !== 0}
-            disabled={!!busy}
-            onPush={push}
-            onPushTags={(names, remote) =>
-              runNet("Push tags", (op) => api.pushTags(names, op).then(forgetRemoteTags), `Pushed ${names.length === 1 ? names[0] : `${names.length} tags`} to ${remote}`)
-            }
-          />
-        </div>
-      ) : status?.follows ? (
-        <DisabledTip label={`Pull request ${status.follows}'s branch is on its author's fork; push there`} disabled>
-          <Button variant="secondary" disabled>
-            <ArrowUpFromLine /> Push
-          </Button>
-        </DisabledTip>
-      ) : (
-        <PublishButton
-          remotes={status?.remotes ?? []}
-          preferred={status?.publish ?? null}
-          // Before the first commit there's nothing to push.
-          disabled={!!busy || !status?.branch || !status.head}
-          onPublish={publish}
-        />
-      )}
+      <span className="flex h-7 max-w-72 min-w-0 items-center gap-1.5 px-2">
+        <GitBranch className="size-3.5 shrink-0 text-primary" />
+        <span className="truncate font-mono text-[12px]">{branchName}</span>
+      </span>
+      <WorktreePicker worktrees={worktrees} branches={branches} onOpen={onOpenRepo} />
+      {/* Filler: grabbing the bar anywhere empty moves the window. */}
+      <div data-tauri-drag-region className="min-w-4 flex-1 self-stretch" />
     </header>
   );
 }

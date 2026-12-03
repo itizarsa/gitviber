@@ -7,14 +7,6 @@ settings:
 overrides:
   mermaid>dompurify: 3.4.16
 
-patchedDependencies:
-  '@xterm/addon-webgl@0.20.0-beta.300':
-    hash: c2abe714f35e6f5a5b64efd06da2498fb0858fc0eb90b29db557f05fa88ba8b9
-    path: patches/@xterm__addon-webgl@0.20.0-beta.300.patch
-  '@xterm/xterm@6.1.0-beta.304':
-    hash: 0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1
-    path: patches/@xterm__xterm@6.1.0-beta.304.patch
-
 importers:
 
   .:
@@ -49,24 +41,6 @@ importers:
       '@tauri-apps/plugin-dialog':
         specifier: 2.7.3
         version: 2.7.3
-      '@xterm/addon-fit':
-        specifier: 0.12.0-beta.301
-        version: 0.12.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1))
-      '@xterm/addon-search':
-        specifier: 0.17.0-beta.301
-        version: 0.17.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1))
-      '@xterm/addon-serialize':
-        specifier: 0.15.0-beta.301
-        version: 0.15.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1))
-      '@xterm/addon-unicode11':
-        specifier: 0.10.0-beta.301
-        version: 0.10.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1))
-      '@xterm/addon-webgl':
-        specifier: 0.20.0-beta.300
-        version: 0.20.0-beta.300(patch_hash=c2abe714f35e6f5a5b64efd06da2498fb0858fc0eb90b29db557f05fa88ba8b9)(@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1))
-      '@xterm/xterm':
-        specifier: 6.1.0-beta.304
-        version: 6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1)
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -1393,34 +1367,6 @@ packages:
         optional: true
       oxc-transform-react:
         optional: true
-
-  '@xterm/addon-fit@0.12.0-beta.301':
-    resolution: {integrity: sha512-MukRyJLAFQrW/++aM209jBZ8G9J/Ioe4SGS6c3ba87v+zYuX/I66JrDB7sVfykQ9t7DlT+c1MWl1jTlX2kyx1w==}
-    peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.304
-
-  '@xterm/addon-search@0.17.0-beta.301':
-    resolution: {integrity: sha512-Dj8q+p2/5c4fcS4hag6QaXngxstnc4DdzREN/IhpGxz5a1JpW/3FnF9/JE1P1wvNLp9fApgGmZqBMW4xCF6HKg==}
-    peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.304
-
-  '@xterm/addon-serialize@0.15.0-beta.301':
-    resolution: {integrity: sha512-zWT0Sy5GCSTnarAXRiicu3XYHgam8DPtpkWfSLPME+A3s7U1A6Jy+ZATt8vMkatyeVOPI0GICYRuQJLZVgnVow==}
-    peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.304
-
-  '@xterm/addon-unicode11@0.10.0-beta.301':
-    resolution: {integrity: sha512-SS5BzfbvfFIikE4xZFAtHu6n0Kl5R1ZCPx41RL2WULLSE+HFo/WmYee53tMxNK/QUjpcQWepeVB7HebCPhHnig==}
-    peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.304
-
-  '@xterm/addon-webgl@0.20.0-beta.300':
-    resolution: {integrity: sha512-BJQiOx8I+zz2woe+/E9nWprRRPevo9slPgyOd43E8o18aG307ccsyaTJoIbSu99uqfDoVLWDRLTy91ZXTFsdig==}
-    peerDependencies:
-      '@xterm/xterm': ^6.1.0-beta.304
-
-  '@xterm/xterm@6.1.0-beta.304':
-    resolution: {integrity: sha512-Wq9d4qFYslYQBIan+riXotdyurtREc6v+HWdAwV6Y2JSDI9eJ1dkWm/fzYb2rCGgGnM3baiYuSK4Z6OLNKLzDw==}
 
   aria-hidden@1.2.6:
     resolution: {integrity: sha512-ik3ZgC9dY/lYVVM++OISsaYDeg1tb0VtP5uL3ouh1koGOaUMDPpbFIei4JkFimWUFPn90sbMNMXQAIVOlnYKJA==}
@@ -3694,28 +3640,6 @@ snapshots:
     dependencies:
       '@rolldown/pluginutils': 1.0.1
       vite: 8.3.0(@types/node@22.20.2)(jiti@2.7.0)(yaml@2.9.1)
-
-  '@xterm/addon-fit@0.12.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1))':
-    dependencies:
-      '@xterm/xterm': 6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1)
-
-  '@xterm/addon-search@0.17.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1))':
-    dependencies:
-      '@xterm/xterm': 6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1)
-
-  '@xterm/addon-serialize@0.15.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1))':
-    dependencies:
-      '@xterm/xterm': 6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1)
-
-  '@xterm/addon-unicode11@0.10.0-beta.301(@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1))':
-    dependencies:
-      '@xterm/xterm': 6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1)
-
-  '@xterm/addon-webgl@0.20.0-beta.300(patch_hash=c2abe714f35e6f5a5b64efd06da2498fb0858fc0eb90b29db557f05fa88ba8b9)(@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1))':
-    dependencies:
-      '@xterm/xterm': 6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1)
-
-  '@xterm/xterm@6.1.0-beta.304(patch_hash=0ce26e16918de439080fde59c57648312ca6632a587c9ec43c50a35e9e0d6fa1)': {}
 
   aria-hidden@1.2.6:
     dependencies:

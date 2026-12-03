@@ -1,4 +1,4 @@
-import { ChevronDown, Crosshair, GitCompareArrows, GitGraph, History } from "lucide-react";
+import { ChevronDown, Crosshair, GitCompareArrows, GitGraph } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,6 @@ import { pointerMoved } from "@/lib/ui/pointer";
 import { toast } from "@/lib/app/toast";
 import { cn } from "@/lib/utils";
 import { usePickerIndex } from "@/hooks/usePickerIndex";
-import { ReflogDialog } from "./ReflogDialog";
 import { EVERY_REF, fullRef } from "./useGraphRefs";
 
 type Picking = "goto" | "compare";
@@ -42,7 +41,6 @@ export function GraphMenu({
   onCompare: (ref: string) => void;
 }) {
   const [picking, setPicking] = useState<Picking | null>(null);
-  const [reflog, setReflog] = useState(false);
   // Set by the items that open the picker: focus going back to the menu button would close it.
   const opening = useRef(false);
   const pick = (p: Picking) => {
@@ -128,12 +126,8 @@ export function GraphMenu({
             <DropdownMenuItem onSelect={() => pick("compare")}>
               <GitCompareArrows /> Compare with…
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setReflog(true)}>
-              <History /> Reflog…
-            </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        {reflog && <ReflogDialog onClose={() => setReflog(false)} />}
       </div>
     </RefPicker>
   );

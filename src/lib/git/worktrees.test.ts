@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { FileChange, WorktreeState } from "../api/types.ts";
 import type { Worktree } from "../api/index.ts";
-import { cleanable, defaultBranch, folderForBranch, hueColor, HUE_NAMES, HUES, isHueChoice, mainBackOffer, shortPath, stageable, worktreeHue, worktreeHues, worktreeName } from "./worktrees.ts";
+import { folderForBranch, hueColor, HUE_NAMES, HUES, isHueChoice, shortPath, worktreeHue, worktreeHues, worktreeName } from "./worktrees.ts";
 
 test("short worktree paths", () => {
   const main = "/Users/me/code/app";
@@ -12,71 +11,6 @@ test("short worktree paths", () => {
   assert.equal(shortPath("/Volumes/x/app", main), "/Volumes/x/app");
   // A sibling whose name starts like the main one is not inside it.
   assert.equal(shortPath("/Users/me/code/app2", main), "../app2");
-});
-
-test("stage all leaves nested repositories out", () => {
-  const file = (path: string, nested = false): FileChange => ({
-    path,
-    oldPath: null,
-    status: "?",
-    additions: null,
-    deletions: null,
-    oid: null,
-    indexOid: null,
-    conflict: null,
-    mode: null,
-    submodule: null,
-    nested: nested ? { path: `/r/${path}` } : null,
-  });
-  assert.deepEqual(stageable([file("a.txt"), file("vendor/lib/", true), file("b.txt")]), { paths: ["a.txt", "b.txt"], skipped: 1 });
-  assert.deepEqual(stageable([]), { paths: [], skipped: 0 });
-});
-
-test("clean up offers merged, clean, idle worktrees only", () => {
-  const wt = (path: string, branch: string, more: Partial<Worktree> = {}): Worktree => ({
-    path,
-    head: "abc1234",
-    branch,
-    detached: false,
-    bare: false,
-    locked: false,
-    lockReason: null,
-    inUse: false,
-    prunable: false,
-    current: false,
-    main: false,
-    ...more,
-  });
-  const st = (more: Partial<WorktreeState> = {}): WorktreeState => ({ uncommitted: 0, commits: 0, merged: true, updated: null, ...more });
-  const list = [
-    wt("/p/app", "main", { main: true, current: true }),
-    wt("/p/app.worktrees/done", "done"),
-    wt("/p/app.worktrees/squashed", "squashed"),
-    wt("/p/app.worktrees/dirty", "dirty"),
-    wt("/p/app.worktrees/busy", "busy"),
-    wt("/p/app.worktrees/locked", "locked", { locked: true }),
-    wt("/p/app.worktrees/open", "open"),
-    wt("/p/app.worktrees/holder", "holder"),
-    wt("/p/app.worktrees/holder/.claude/worktrees/inner", "inner", { locked: true }),
-    wt("/p/app.worktrees/unread", "unread"),
-  ];
-  const states: Record<string, WorktreeState> = {
-    "/p/app": st({ merged: false }),
-    "/p/app.worktrees/done": st(),
-    "/p/app.worktrees/squashed": st({ merged: false, commits: 2 }),
-    "/p/app.worktrees/dirty": st({ uncommitted: 3 }),
-    "/p/app.worktrees/busy": st(),
-    "/p/app.worktrees/locked": st(),
-    "/p/app.worktrees/open": st({ merged: false, commits: 1 }),
-    "/p/app.worktrees/holder": st(),
-    "/p/app.worktrees/holder/.claude/worktrees/inner": st(),
-  };
-  const found = cleanable(list, states, (p) => (p.endsWith("/busy") ? 1 : 0));
-  assert.deepEqual(
-    found.map((c) => [c.worktree.branch, c.why, c.mergedHead]),
-    [
-      ["done", "merged", null]],
-  );
 });
 
 test("a worktree's color comes from its folder's name until one is picked", () => {
@@ -97,16 +31,6 @@ test("a stored color that isn't one of the hues is dropped, whatever the storage
   for (const v of ["toString", "constructor", "__proto__", "hasOwnProperty", "valueOf", "Red", "", null, 3, {}]) assert.equal(isHueChoice(v), false, String(v));
   for (const v of [...Object.keys(HUES), "none"]) assert.equal(isHueChoice(v), true, v);
   for (const h of Object.keys(HUES) as (keyof typeof HUES)[]) assert.match(hueColor(h, 0.16), /^oklch\(var\(--tint-l\) var\(--tint-c\) \d+ \/ 0\.16\)$/);
-});
-
-test("clean up tells a worktree inside another from one whose name only starts the same", () => {
-  const folderOf = (p: string) => p.slice(p.lastIndexOf("/") + 1);
-  const wt = (path: string, more: Partial<Worktree> = {}): Worktree => ({ path, head: "abc1234", branch: folderOf(path), detached: false, bare: false, locked: false, lockReason: null, inUse: false, prunable: false, current: false, main: false, ...more });
-  const st: WorktreeState = { uncommitted: 0, commits: 0, merged: true, updated: null };
-  const list = [wt("/p/app", { main: true, current: true }), wt("/p/app.worktrees/fix"), wt("/p/app.worktrees/fix-2"), wt("/p/app.worktrees/fix 3"), wt("/p/app.worktrees/fix.old")];
-  const states = Object.fromEntries(list.map((w) => [w.path, st]));
-  const found = cleanable(list, states, () => 0).map((c) => c.worktree.branch);
-  assert.deepEqual(found, ["fix", "fix-2", "fix 3", "fix.old"]);
 });
 
 test("same-named worktrees in two repos share a color until one is picked for either", () => {
@@ -152,7 +76,6 @@ const wt = (over: Partial<Worktree>): Worktree => ({
   main: false,
   ...over,
 });
-const br = (name: string, over: Record<string, unknown> = {}) => ({ name, remote: name.includes("/"), remoteDefault: false, ...over });
 
 test("a worktree is named by its branch, then its folder", () => {
   assert.deepEqual(worktreeName(wt({ path: "/p/app.worktrees/vault-tiers" })), { branch: "main", folder: "vault-tiers" });
@@ -173,27 +96,4 @@ test("worktree names survive odd branches and folders", () => {
   assert.equal(worktreeName(wt({ path: "/p/app.worktrees/x/", branch: "x" })).folder, null);
   assert.equal(typeof worktreeName(wt({ path: "/", branch: "x" })).branch, "string");
   assert.deepEqual(worktreeName(wt({ path: "/p/det", branch: null, detached: true, head: null, bare: false })).branch, "detached @ ?");
-});
-
-test("the default branch is origin/HEAD's, else a local main or master", () => {
-  assert.equal(defaultBranch([br("trunk"), br("origin/trunk", { remoteDefault: true }), br("main")]), "trunk");
-  // origin's wins over another remote's; the name keeps any slash after the remote.
-  assert.equal(defaultBranch([br("up/dev", { remoteDefault: true }), br("origin/rel/1", { remoteDefault: true })]), "rel/1");
-  assert.equal(defaultBranch([br("feat"), br("master")]), "master");
-  assert.equal(defaultBranch([br("main"), br("master")]), "main");
-  assert.equal(defaultBranch([br("feat"), br("origin/main")]), null);
-});
-
-test("Move main back is offered only when a linked worktree holds the default branch from the main folder", () => {
-  const branches = [br("main"), br("feat/x"), br("origin/main", { remoteDefault: true })];
-  const main = wt({ path: "/p/app", main: true, branch: "feat/x" });
-  const holder = wt({ path: "/p/app-vault-tiers" });
-  assert.deepEqual(mainBackOffer([main, holder], branches), { main, holder, branch: "main" });
-  // The main folder already has it, or has no branch to leave, or can't be switched.
-  assert.equal(mainBackOffer([{ ...main, branch: "main" }, wt({ path: "/p/other", branch: "x" })], branches), null);
-  assert.equal(mainBackOffer([{ ...main, branch: null }, holder], branches), null);
-  assert.equal(mainBackOffer([{ ...main, bare: true }, holder], branches), null);
-  // A holder whose folder is gone is for Prune, not a move.
-  assert.equal(mainBackOffer([main, { ...holder, prunable: true }], branches), null);
-  assert.equal(mainBackOffer([main, holder], [br("feat/x")]), null);
 });

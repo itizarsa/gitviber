@@ -55,15 +55,6 @@ export interface Worktree {
   main: boolean;
 }
 
-/** What handing a branch a linked worktree holds back to the main folder changes. */
-export interface MainBack {
-  main: string;
-  /** The branch the main folder was on; it stays a branch. */
-  mainBranch: string;
-  holder: string;
-  branch: string;
-}
-
 /** Paths opened from outside the window (opened.rs): what to open, and what named nothing. */
 export interface Opened {
   open: {
@@ -196,22 +187,6 @@ export interface GraphRefs {
   only: string | null;
 }
 
-export interface CommitOptions {
-  amend?: boolean;
-  /** --signoff: a Signed-off-by trailer for the committer. */
-  signOff?: boolean;
-  /** --no-verify: skips the pre-commit and commit-msg hooks. */
-  noVerify?: boolean;
-  /** "Name <email>" each, added as Co-authored-by trailers. */
-  coAuthors?: string[];
-}
-
-/** A staged file over GitHub's 100 MiB limit; `size` reads "123.4 MB". */
-export interface LargeFile {
-  path: string;
-  size: string;
-}
-
 export interface CommitDetails {
   /** git's %G?: G good, U good but unknown validity, X/Y expired signature/key, R revoked key, B bad, E can't check, N none. */
   signature: string;
@@ -293,52 +268,6 @@ export interface DefinitionRequest {
   rev: string | null;
 }
 
-/**
- * A change to the branch's history (rewrite.rs): reword a commit; squash `shas` and `onto` into one
- * where `onto` is (fixup, keeping the oldest's message, without a message); drop commits; move one
- * past its neighbour, or several just under `before` (on top when null); split one into pieces
- * to commit (the rebase stops on it); fix the staged changes up into one.
- */
-export type HistoryEdit =
-  | { kind: "reword"; sha: string; message: string }
-  | { kind: "squash"; shas: string[]; onto: string; message: string | null }
-  | { kind: "drop"; shas: string[] }
-  | { kind: "move"; sha: string; up: boolean }
-  | { kind: "reorder"; shas: string[]; before: string | null }
-  | { kind: "split"; sha: string }
-  | { kind: "fixupStaged"; sha: string };
-
-/** How a rewrite ended: done, waiting on conflicts, or done with the uncommitted changes it set aside conflicting as they came back (kept in the stash too). */
-export type RewriteOutcome = "done" | "conflicts" | "stashConflicts" | "split";
-
-/** The local branches an edit or a rebase replays commits of, which can move along with them; `updateRefs`: rebase.updateRefs asks for that. */
-export interface StackedBranches {
-  branches: string[];
-  updateRefs: boolean;
-}
-
-export interface LinesRequest {
-  path: string;
-  oldPath: string | null;
-  kind: "unstaged" | "staged";
-  action: "stage" | "unstage" | "discard" | "stash";
-  /** The texts the diff showed (null: no such file), so a file changed since isn't touched. */
-  original: string | null;
-  modified: string | null;
-  /** Removed lines by their old line, added ones by their new line. */
-  removed: number[];
-  added: number[];
-}
-
-/** Some of a commit's changed lines to undo in the working tree, numbered as its diff shows them. */
-export interface RevertLines {
-  sha: string;
-  path: string;
-  oldPath: string | null;
-  removed: number[];
-  added: number[];
-}
-
 export interface Entry {
   name: string;
   path: string;
@@ -356,31 +285,6 @@ export interface WorktreeState {
   updated: number | null;
 }
 
-/** A worktree's ignored files: a folder ignored whole is one entry, ending in "/". */
-export interface IgnoredFiles {
-  entries: { path: string; bytes: number; files: number }[];
-  /** False when the count stopped early or a folder couldn't be read: the sizes are at least these. */
-  complete: boolean;
-  /** Folders in it this user can't read or delete: removing it would stop partway, so Clean up leaves it. */
-  denied: string[];
-}
-
-/** A worktree to clean up; `mergedHead`: its merged pull request's head, for a merge git can't see (a squash). */
-export interface CleanUp {
-  path: string;
-  mergedHead: string | null;
-}
-
-export interface CleanedUp {
-  removed: string[];
-  /** Branches deleted with their worktrees. */
-  deleted: string[];
-  /** Branches kept: what they hold isn't known to be merged. */
-  kept: string[];
-  /** Worktrees left, and why. */
-  failed: [string, string][];
-}
-
 export interface Branch {
   name: string;
   remote: boolean;
@@ -395,24 +299,6 @@ export interface Branch {
   merged: boolean;
   /** What its remote's HEAD points at (origin/main). */
   remoteDefault: boolean;
-}
-
-/** A local branch ahead of, behind or gone from its upstream (only those are listed). */
-export interface BranchTracking {
-  name: string;
-  /** Commits it has that its upstream hasn't, and the other way round. */
-  ahead: number;
-  behind: number;
-  /** Its upstream is set but no longer exists (deleted on the remote, then pruned). */
-  gone: boolean;
-}
-
-export type PullMode = "ff" | "merge" | "rebase";
-
-/** The remote tags are pushed to, and the tags it has. */
-export interface RemoteTags {
-  remote: string;
-  names: string[];
 }
 
 export interface Stash {
@@ -467,47 +353,6 @@ export interface GitInfo {
   minimum: string;
 }
 
-export interface GitIdentity {
-  name: string | null;
-  email: string | null;
-}
-
-/** Where a network command is, in git's words: "Receiving objects" at 45 (percent). */
-export interface Progress {
-  phase: string;
-  /** Null for phases git only counts ("Enumerating objects"). */
-  percent: number | null;
-  /** False once git changes local files (a pull's merge, a clone's checkout): Cancel is ignored then. */
-  cancellable: boolean;
-}
-
-/** One watched command (fetch, pull, push, clone, or a commit and its hooks): its progress, and its id for Cancel. */
-export interface NetOp {
-  id: string;
-  onProgress?: (p: Progress) => void;
-  /** The background fetch, which gives way to anything the user starts. */
-  background?: boolean;
-  /** Its git/ssh prompts are declined unseen: nobody asked for it, or it gives up on its own. Implied by `background`. */
-  quiet?: boolean;
-}
-
-/** Something git or ssh asks during a network command: a password, a passphrase, a new host's key (askpass.rs). */
-export interface AskPrompt {
-  id: number;
-  /** git's or ssh's own words, e.g. "Password for 'https://me@github.com': ". */
-  text: string;
-  /** ssh's SSH_ASKPASS_PROMPT: "confirm" (yes/no) or "none" (a notice ssh closes itself). */
-  kind: string | null;
-  /** The command asking, e.g. "git push". */
-  label: string;
-  /** The NetOp id of that command. */
-  op: string | null;
-  /** The hosts that command talks to; empty when unknown. */
-  hosts: string[];
-}
-
-export type ResetMode = "soft" | "mixed" | "hard";
-
 /** Which suggestion a run is for: a commit's explanation or its risks; each runs and cancels apart. */
 export type SuggestKind = "guide" | "risks";
 
@@ -544,9 +389,3 @@ export interface Comparison {
   files: FileChange[];
 }
 
-/** What merging a point into HEAD would do; `conflicts` null: git is too old to tell. */
-export interface MergeCheck {
-  incoming: number;
-  unrelated: boolean;
-  conflicts: string[] | null;
-}

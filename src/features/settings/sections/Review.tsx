@@ -99,7 +99,7 @@ export function ReviewSection() {
         )}
       </Group>
       <Group title="Writing">
-        <Field label="Language" hint="Guides and risks are written in it, and Ask Agent asks for replies in it; code, paths and names stay as they are.">
+        <Field label="Language" hint="Guides and risks are written in it, and Copy as Prompt asks for replies in it; code, paths and names stay as they are.">
           <OptionSelect
             className="w-80"
             value={customLanguage ? CUSTOM : s.reviewLanguage}
@@ -132,8 +132,7 @@ export function ReviewSection() {
           <div className="mt-3 text-[11.5px] leading-relaxed text-muted-foreground">Find Risks sends the same change after this instead:</div>
           <pre className="mt-2 rounded-md border border-border bg-background px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-muted-foreground">{risksPrompt(s.reviewLanguage)}</pre>
           <div className="mt-3 text-[11.5px] leading-relaxed text-muted-foreground">
-            Ask Agent takes your question, or Skip, then opens a new terminal tab where Claude Code starts with that part of the review and the question sent, or waiting in its prompt box without one, with this page's model and effort; Send to Agent sends a risk right away. codex, opencode and pi start with it on the clipboard. Their
-            menu pastes it into the agent already running in the worktree instead, without pressing Enter.
+            Copy as Prompt puts that part of the review, or a risk with the ask to look into it, on the clipboard for your own agent.
           </div>
         </div>
       </Group>

@@ -509,87 +509,8 @@ pub fn stamp(root: &Path, rel: &str) -> Stamp {
     Some((meta.len(), meta.modified().ok()?))
 }
 
-/// Puts a copy of a file (or symlink) in the Trash as `name`, and says where it went there.
-pub fn trash_copy(root: &Path, rel: &str, name: &str) -> Result<PathBuf, String> {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let src = resolve_entry(root, rel)?;
-    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    // Under test the copy stays beside the repo, in the sandbox that removes it.
-    let tmp = match root.parent() {
-        Some(sandbox) if cfg!(test) => sandbox.to_path_buf(),
-        _ => std::env::temp_dir(),
-    };
-    let dir = tmp.join(format!("gitviber-{}-{n}", std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let copy = dir.join(name);
-    let trashed = copy_entry(&src, &copy).and_then(|()| stash(&copy));
-    if !cfg!(test) {
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-    trashed
-}
-
-#[cfg(not(test))]
-fn stash(copy: &Path) -> Result<PathBuf, String> {
-    move_to_trash(copy)
-}
-
-/// `cargo test` must not fill the user's Trash: the copy stays in its temporary folder.
-#[cfg(test)]
-fn stash(copy: &Path) -> Result<PathBuf, String> {
-    Ok(copy.to_path_buf())
-}
-
 fn is_link(p: &Path) -> bool {
     p.symlink_metadata().is_ok_and(|m| m.is_symlink())
-}
-
-pub(crate) fn copy_entry(src: &Path, dst: &Path) -> Result<(), String> {
-    if is_link(src) {
-        let target = std::fs::read_link(src).map_err(|e| e.to_string())?;
-        return std::os::unix::fs::symlink(target, dst).map_err(|e| e.to_string());
-    }
-    std::fs::copy(src, dst)
-        .map(|_| ())
-        .map_err(|e| e.to_string())
-}
-
-/// Those of `rels` in `from` that `copy_into` copies, with their paths there: files, not links,
-/// inside the worktree.
-pub fn copyable<'a>(
-    from: &'a Path,
-    rels: &'a [String],
-) -> impl Iterator<Item = (&'a str, PathBuf)> + 'a {
-    let real = from.canonicalize().ok();
-    rels.iter().filter_map(move |rel| {
-        let src = entry_under(from, real.as_deref()?, rel).ok()?;
-        src.symlink_metadata()
-            .is_ok_and(|m| m.is_file())
-            .then_some((rel.as_str(), src))
-    })
-}
-
-/// Copies the files at `rels` in `from` to the same paths in `to`, making folders as needed:
-/// `.worktreeinclude`'s into a new worktree. Nothing is overwritten, and a link or a path leading
-/// out of either worktree is skipped: a relative link would point elsewhere from the new one.
-pub fn copy_into(from: &Path, to: &Path, rels: &[String]) {
-    let Ok(real_to) = to.canonicalize() else {
-        return;
-    };
-    for (rel, src) in copyable(from, rels) {
-        let Ok(dst) = entry_under(to, &real_to, rel) else {
-            continue;
-        };
-        if dst.symlink_metadata().is_ok() {
-            continue;
-        }
-        if dst
-            .parent()
-            .is_some_and(|p| std::fs::create_dir_all(p).is_ok())
-        {
-            let _ = std::fs::copy(&src, &dst);
-        }
-    }
 }
 
 /// NSFileManager rather than `osascript` + Finder: no Automation permission prompt, no

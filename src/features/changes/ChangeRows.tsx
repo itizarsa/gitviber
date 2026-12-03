@@ -1,18 +1,14 @@
-import { Check, ChevronDown, ChevronRight, FolderGit2, GitMerge, Plus } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FolderGit2, GitMerge } from "lucide-react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
-import { Tip } from "@/components/ui/tooltip";
 import type { FileChange, NestedRepo } from "@/lib/api";
 import { type Selection, selectionKey } from "@/lib/repo/selection";
-import { toast } from "@/lib/app/toast";
 import { cn } from "@/lib/utils";
-import { NESTED_EXPLAINED } from "@/lib/git/worktrees";
 import { FileIcon, FolderIcon } from "@/components/FileIcon";
 import { IndentGuides, indent } from "@/components/IndentGuides";
 import { LineCounts, PathLabel, StatusLetter } from "@/components/StatusBadge";
 import type { BranchChange } from "./BranchReview";
 import type { Change } from "./changeList";
-import { RowAction } from "@/components/RowAction";
 import { createStore } from "@/lib/store";
 import { readJson, stringList, writeJson } from "@/lib/storage";
 
@@ -101,8 +97,8 @@ export function SubSection({ title, count, tone, action, children }: { title: st
   );
 }
 
-/** How far the review is: files, lines, and how many are marked viewed, over a progress bar. */
-export function ReviewSummary({ files, add, del, reviewed }: { files: number; add: number; del: number; reviewed: number }) {
+/** How big the change is: files and lines. */
+export function ReviewSummary({ files, add, del }: { files: number; add: number; del: number }) {
   return (
     <div className="shrink-0 border-b border-border px-3 py-2">
       <div className="flex items-center gap-2 text-[11.5px]">
@@ -112,12 +108,6 @@ export function ReviewSummary({ files, add, del, reviewed }: { files: number; ad
         <span className="font-mono text-[11px]">
           <span className="text-added">+{add}</span> <span className="text-removed">-{del}</span>
         </span>
-        <span className="ml-auto text-muted-foreground">
-          <span className={cn("font-semibold", reviewed === files ? "text-added" : "text-foreground")}>{reviewed}</span>/{files} reviewed
-        </span>
-      </div>
-      <div role="progressbar" aria-label="Reviewed" aria-valuemin={0} aria-valuemax={files} aria-valuenow={reviewed} className="mt-1.5 h-[3px] overflow-hidden bg-border">
-        <div className="h-full bg-added transition-[width] duration-300" style={{ width: `${(reviewed / files) * 100}%` }} />
       </div>
     </div>
   );
@@ -137,12 +127,9 @@ export function Row({
   selected,
   dim,
   tabStop,
-  viewed,
-  checkLabel,
   onClick,
   onOpen,
   onHover,
-  onToggleViewed,
   lostFocus,
   menu,
   depth,
@@ -155,12 +142,9 @@ export function Row({
   /** Selected while focus is elsewhere: shown fainter, like VS Code's inactive selection. The open row keeps its color. */
   dim: boolean;
   tabStop: boolean;
-  viewed: boolean;
-  checkLabel: string;
   onClick: (e: React.MouseEvent) => void;
   onOpen: (s: Selection, pin?: boolean) => void;
   onHover: (s: Selection) => void;
-  onToggleViewed: () => void;
   /** Set to this row's key when it leaves the page holding focus, for the list to pass focus on. */
   lostFocus?: RefObject<string | null>;
   /** Built only once the menu is first opened: thousands of rows each building theirs made the list slow. None: no menu. */
@@ -211,36 +195,15 @@ export function Row({
     >
       <IndentGuides depth={depth ?? 0} />
       {active && <span className="absolute inset-y-0 left-0 w-0.5 bg-primary" />}
-      {sel.kind === "conflict" ? (
-        <GitMerge className="size-3.5 shrink-0 text-conflict" />
-      ) : (
-      <Tip label={checkLabel}>
-        <button
-          role="checkbox"
-          tabIndex={tabStop ? undefined : -1}
-          aria-checked={viewed}
-          aria-label={sel.kind === "staged" ? "Staged" : "Viewed"}
-          onClick={(e) => {
-            e.stopPropagation();
-            onToggleViewed();
-          }}
-          className={cn(
-            "hit-area flex size-3.5 shrink-0 items-center justify-center rounded-[3px] border outline-none focus-visible:ring-1 focus-visible:ring-ring",
-            viewed ? "border-added-fill bg-added-fill text-on-status" : "border-subtle hover:border-muted-foreground",
-          )}
-        >
-          {viewed && <Check className="size-2.5" strokeWidth={3} />}
-        </button>
-      </Tip>
-      )}
+      {sel.kind === "conflict" && <GitMerge className="size-3.5 shrink-0 text-conflict" />}
       <FileIcon path={file.path} />
       {/* Faded by color, not opacity: subtle text stays at 4.5:1. */}
       {label !== undefined ? (
-        <span title={file.path} className={cn("min-w-0 flex-1 truncate", viewed ? "text-subtle" : "text-foreground")}>
+        <span title={file.path} className="min-w-0 flex-1 truncate text-foreground">
           {label}
         </span>
       ) : (
-        <PathLabel path={file.path} className={cn("flex-1", viewed && "[&>span]:text-subtle")} />
+        <PathLabel path={file.path} className="flex-1" />
       )}
       {/* Shown on the active row too, so Tab can reach them without a mouse. */}
       <LineCounts file={file} className={active ? "hidden" : "group-focus-within/row:hidden group-hover/row:hidden"} />
@@ -259,10 +222,7 @@ export function Row({
   );
 }
 
-/**
- * A folder of the tree view: opens and closes on a click, and its actions (Stage, Discard…)
- * cover every file under it, as VS Code's do.
- */
+/** A folder of the tree view: opens and closes on a click. */
 export function FolderRow({
   rowKey,
   path,
@@ -332,13 +292,12 @@ export function FolderRow({
 
 /**
  * An untracked folder that is another repository (not one of ours: worktrees stay out of
- * status). Git lists it, so we do too, but it has no diff here and can't be staged.
+ * status). Git lists it, so we do too, but it has no diff here.
  */
 export function NestedRow({ file, depth, label }: { file: FileChange; depth?: number; label?: string }) {
   return (
     <div className="group/row relative flex h-[26px] cursor-default items-center gap-2 pr-2 pl-2 text-[12px]" style={depth ? { paddingLeft: indent(depth) } : undefined}>
       <IndentGuides depth={depth ?? 0} />
-      <span className="size-3.5 shrink-0" />
       <FolderGit2 className="size-4 shrink-0 text-subtle" />
       {label !== undefined ? (
         <span title={file.path} className="min-w-0 flex-1 truncate text-foreground">
@@ -347,14 +306,7 @@ export function NestedRow({ file, depth, label }: { file: FileChange; depth?: nu
       ) : (
         <PathLabel path={file.path.replace(/\/$/, "")} className="flex-1" />
       )}
-      <span className="max-w-32 shrink-0 truncate rounded-sm bg-elevated px-1 font-mono text-[10.5px] leading-4 text-muted-foreground group-focus-within/row:hidden group-hover/row:hidden">
-        nested repo
-      </span>
-      <div className="hidden items-center group-focus-within/row:flex group-hover/row:flex">
-        <RowAction label="Can't stage a separate git repository" onClick={() => toast("info", "Not stageable", NESTED_EXPLAINED)}>
-          <Plus className="opacity-40" />
-        </RowAction>
-      </div>
+      <span className="max-w-32 shrink-0 truncate rounded-sm bg-elevated px-1 font-mono text-[10.5px] leading-4 text-muted-foreground">nested repo</span>
       <StatusLetter status={file.status} />
     </div>
   );

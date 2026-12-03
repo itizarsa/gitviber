@@ -307,47 +307,6 @@ pub fn parted(repo: &Path, head: &str, with: &str) -> Result<String, String> {
         .map_err(|_| "They have no commit in common.".to_string())
 }
 
-/// A place HEAD has been: what took it there (git's "reflog subject") and when.
-#[derive(Serialize, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct ReflogEntry {
-    pub sha: String,
-    /// HEAD@{n}
-    pub selector: String,
-    pub message: String,
-    pub timestamp: i64,
-}
-
-/// Where HEAD has been, newest first: commits a reset or rebase left behind are still here.
-pub fn reflog(repo: &Path, limit: u32) -> Result<Vec<ReflogEntry>, String> {
-    if !has_head(repo) {
-        return Ok(vec![]);
-    }
-    let n = limit.clamp(1, 1000).to_string();
-    let out = run_text(
-        repo,
-        &[
-            "reflog",
-            "-n",
-            &n,
-            "--format=%H%x1f%gd%x1f%ct%x1f%gs",
-            "HEAD",
-        ],
-    )?;
-    Ok(out
-        .lines()
-        .filter_map(|l| {
-            let f: Vec<&str> = l.splitn(4, '\x1f').collect();
-            (f.len() == 4).then(|| ReflogEntry {
-                sha: f[0].to_string(),
-                selector: f[1].to_string(),
-                timestamp: f[2].parse().unwrap_or(0),
-                message: f[3].to_string(),
-            })
-        })
-        .collect())
-}
-
 /// How many commits HEAD has that `with` doesn't, and `with` has that HEAD doesn't.
 pub fn compare_counts(repo: &Path, with: &str) -> Result<(u32, u32), String> {
     validate_full_ref(repo, with)?;

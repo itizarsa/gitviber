@@ -28,8 +28,7 @@ function setBinding(id: CommandId, keys: string[] | null, overrides: Record<stri
 
 /** Why a chord is ambiguous, naming which command actually runs. */
 function clashNote(c: Command, chord: string, overrides: Record<string, string[]>): string | null {
-  // By default some local commands take a global key over in their own place (⌘W in the terminal,
-  // ⌘⌫ in the explorer): not a clash until the user rebinds one of the two.
+  // By default some local commands take a global key over in their own place (⌘⌫ in the explorer): not a clash until the user rebinds one of the two.
   const meant = (o: Command) => ("local" in o) !== ("local" in c) && !(o.id in overrides) && !(c.id in overrides);
   const others = COMMANDS.filter((o) => o.id !== c.id && bindingsFor(o.id, overrides).includes(chord) && !meant(o));
   if (!others.length) return null;

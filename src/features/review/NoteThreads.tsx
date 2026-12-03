@@ -4,7 +4,6 @@
 import { Check, MessageSquareText, Trash2 } from "lucide-react";
 import type { DiffPair } from "@/lib/api";
 import type { monaco } from "@/lib/editor/monaco";
-import { selectedLines } from "@/lib/editor/lineActions";
 import { type Anchor, anchorAt, findNote, noteLines, placeNotes, type ReviewNote } from "@/lib/review/notes";
 import { addNote, getNotes, removeNote, subscribeNotes, updateNote } from "@/lib/review/noteStore";
 import { Composer } from "./Composer";
@@ -168,4 +167,9 @@ function CardButton({ label, onClick, children }: { label: string; onClick: () =
       {children}
     </button>
   );
+}
+
+/** The lines a selection takes, first and last. One that ends at the start of a line doesn't take that line. */
+function selectedLines(sel: monaco.Selection): [number, number] {
+  return [sel.startLineNumber, sel.endColumn === 1 && sel.endLineNumber > sel.startLineNumber ? sel.endLineNumber - 1 : sel.endLineNumber];
 }

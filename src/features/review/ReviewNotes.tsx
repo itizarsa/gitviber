@@ -4,9 +4,8 @@ import { copyText } from "@/lib/app/clipboard";
 import { toast } from "@/lib/app/toast";
 import { openTarget } from "@/lib/links/linkHost";
 import type { Selection } from "@/lib/repo/selection";
-import { forTerminal, isLive, noteLocation, notesPrompt, type ReviewNote } from "@/lib/review/notes";
-import { clearResolved, getNotes, notesRoot, removeNote, updateNote, useNotes } from "@/lib/review/noteStore";
-import { pasteToWorktree } from "@/lib/terminal/terminals";
+import { isLive, noteLocation, notesPrompt, type ReviewNote } from "@/lib/review/notes";
+import { clearResolved, getNotes, removeNote, updateNote, useNotes } from "@/lib/review/noteStore";
 import { cn } from "@/lib/utils";
 import { Section, SectionBtn } from "@/features/changes/ChangeRows";
 
@@ -22,13 +21,6 @@ const noNotes = () => toast("info", "No open review notes", "Add one from a diff
 export function copyNotes(notes: ReviewNote[]) {
   if (!notes.length) return noNotes();
   void copyText(notesPrompt(notes), notes.length === 1 ? "Note copied for the agent" : `${notes.length} notes copied for the agent`, "Paste it into the agent's terminal.");
-}
-
-/** Into this worktree's terminal, where the agent runs; Enter is left to you. */
-export function sendNotes(notes: ReviewNote[]) {
-  const root = notesRoot();
-  if (!notes.length) return noNotes();
-  if (root && !pasteToWorktree(root, forTerminal(notesPrompt(notes)))) toast("info", "No terminal in this worktree", "Open one and start the agent in it, or copy the notes instead.");
 }
 
 /**
@@ -53,7 +45,6 @@ export function ReviewNotes({ changes, onOpen }: { changes: Selection[]; onOpen:
       action={
         <>
           {pending.length > 0 && <SectionBtn onClick={() => copyNotes(pending)}>Copy as Prompt</SectionBtn>}
-          {pending.length > 0 && <SectionBtn onClick={() => sendNotes(pending)}>Send to Terminal</SectionBtn>}
           {resolved > 0 && <SectionBtn onClick={clearResolved}>Clear Resolved</SectionBtn>}
         </>
       }

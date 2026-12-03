@@ -10,7 +10,7 @@ fn log_of_a_remote_branch_marks_what_head_lacks() {
     let (a, b) = (&c[0], &c[1]);
     write_commit(a, "a.txt", "new\n", "upstream moved on");
     run(a, &["push", "-q"]).unwrap();
-    fetch(b, &Net::default()).unwrap();
+    test_fetch(b).unwrap();
     let theirs = log(b, Some("refs/remotes/origin/main"), 0, 10).unwrap();
     assert_eq!(theirs[0].subject, "upstream moved on");
     assert!(theirs[0].not_in_head && !theirs[1].not_in_head);
@@ -147,13 +147,7 @@ fn log_search_narrows_and_pages() {
         "Add logout",
     );
     run(a, &["mv", "src/auth.rs", "src/session.rs"]).unwrap();
-    commit(
-        a,
-        "Rename auth to session",
-        &CommitOptions::default(),
-        &Net::default(),
-    )
-    .unwrap();
+    test_commit(a, "Rename auth to session").unwrap();
     run(
         a,
         &[
@@ -235,39 +229,6 @@ fn log_search_narrows_and_pages() {
     );
     assert!(find_commit(a, "main").unwrap().is_none());
     assert!(find_commit(a, "refs/heads/gone").unwrap().is_none());
-}
-
-#[test]
-fn drops_pushed_follows_ancestry_not_log_order() {
-    let sb = Sandbox::new("drops");
-    let c = sb.remote_with_clones(2);
-    let (a, b) = (&c[0], &c[1]);
-    // P is pushed; merged in as the second parent, "target" lists above it.
-    write_commit(a, "p.txt", "p\n", "old pushed");
-    run(a, &["push", "-q"]).unwrap();
-    write_commit(b, "t.txt", "t\n", "target");
-    let t = run_text(b, &["rev-parse", "HEAD"]).unwrap();
-    run(b, &["fetch", "-q"]).unwrap();
-    run(b, &["reset", "-q", "--hard", "origin/main"]).unwrap();
-    run(b, &["merge", "-q", "--no-ff", "--no-edit", t.trim()]).unwrap();
-
-    let commits = log(b, None, 0, 10).unwrap();
-    let subjects: Vec<&str> = commits.iter().map(|x| x.subject.as_str()).collect();
-    assert_eq!(subjects[1..], ["target", "old pushed", "base"]);
-    let (merge, target) = (&commits[0].sha, &commits[1].sha);
-    // Only unpushed commits sit above "target", yet resetting to it drops the pushed P.
-    assert!(commits[0].unpushed && commits[1].unpushed && !commits[2].unpushed);
-    assert!(drops_pushed(b, target).unwrap());
-    assert!(!drops_pushed(b, merge).unwrap());
-    // Undoing the merge (moving to its first parent, P) drops nothing pushed.
-    assert!(!drops_pushed(b, &commits[0].parents[0]).unwrap());
-    assert!(commits[2].on_origin && !commits[1].on_origin);
-    // From the root, every commit is made again: pushed ones are among them.
-    assert!(has_pushed(b).unwrap());
-    let lone = sb.path("lone");
-    init(&lone);
-    write_commit(&lone, "a.txt", "a\n", "only");
-    assert!(!has_pushed(&lone).unwrap());
 }
 
 #[test]
@@ -549,73 +510,4 @@ fn range_of_one_commit_is_what_it_changed() {
         one,
         [("a.txt".into(), "M".into()), ("b.txt".into(), "D".into())]
     );
-}
-
-#[test]
-fn the_reflog_keeps_what_a_reset_left_behind() {
-    let sb = Sandbox::new("reflog");
-    let r = sb.path("r");
-    assert!(reflog(&sb.0, 10).is_err() || reflog(&sb.0, 10).unwrap().is_empty());
-    init(&r);
-    assert!(reflog(&r, 10).unwrap().is_empty(), "no HEAD yet");
-    write_commit(&r, "a.txt", "a\n", "one");
-    write_commit(&r, "a.txt", "b\n", "two");
-    let two = run_text(&r, &["rev-parse", "HEAD"])
-        .unwrap()
-        .trim()
-        .to_string();
-    run(&r, &["reset", "-q", "--hard", "HEAD~1"]).unwrap();
-    let log = reflog(&r, 10).unwrap();
-    assert_eq!(log[0].selector, "HEAD@{0}");
-    assert!(
-        log[0].message.starts_with("reset: moving to"),
-        "{}",
-        log[0].message
-    );
-    assert_eq!(log[1].sha, two, "the dropped commit is still listed");
-    assert_eq!(reflog(&r, 1).unwrap().len(), 1);
-}
-
-#[test]
-fn bisect_finds_the_first_bad_commit_and_stops() {
-    let sb = Sandbox::new("bisect");
-    let r = sb.path("r");
-    init(&r);
-    for i in 1..=8 {
-        let content = format!("{} {i}\n", if i >= 5 { "broken" } else { "fine" });
-        write_commit(&r, "state.txt", &content, &format!("c{i}"));
-        write_commit(&r, &format!("f{i}.txt"), "x\n", &format!("f{i}"));
-    }
-    let branch = run_text(&r, &["branch", "--show-current"]).unwrap();
-    let good = run_text(&r, &["log", "--format=%H", "--grep", "^c1$"])
-        .unwrap()
-        .trim()
-        .to_string();
-    let bad = run_text(&r, &["log", "--format=%H", "--grep", "^c5$"])
-        .unwrap()
-        .trim()
-        .to_string();
-    let mut step = bisect_start(&r, &good).unwrap();
-    assert!(operation(&r).is_some_and(|o| o.kind == "bisect"));
-    assert!(
-        merge(&r, "main", MergeKind::Ff, false)
-            .unwrap_err()
-            .contains("bisect"),
-        "nothing else starts meanwhile"
-    );
-    let mut rounds = 0;
-    while step.first_bad.is_none() {
-        rounds += 1;
-        assert!(rounds < 10, "{step:?}");
-        let broken = fs::read_to_string(r.join("state.txt"))
-            .unwrap()
-            .starts_with("broken");
-        step = bisect_mark(&r, if broken { "bad" } else { "good" }).unwrap();
-    }
-    assert_eq!(step.first_bad.as_deref(), Some(bad.as_str()));
-    assert!(bisect_mark(&r, "maybe").is_err());
-    op_abort(&r).unwrap();
-    assert!(operation(&r).is_none());
-    assert_eq!(run_text(&r, &["branch", "--show-current"]).unwrap(), branch);
-    assert!(bisect_mark(&r, "good").is_err());
 }
