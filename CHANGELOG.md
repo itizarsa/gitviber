@@ -6,6 +6,16 @@ on GitHub are its section below.
 
 ## [Unreleased]
 
+### Removed
+
+- **The built-in terminal**, with its settings, keys and Send to Agent. Explain Commit and review notes copy a prompt for your agent instead.
+- **Sync:** Fetch, Pull, Push, Publish and background fetch.
+- **Changes edits:** staging, discard, line and hunk revert, conflict actions, review marks, and stash create, apply, pop and drop. Changes still lists the working tree, its diffs and the stashes.
+- **Merge, rebase and cherry-pick** Continue and Abort, and the merge check in Compare.
+- **Branch and worktree edits:** create, rename, delete, merge, rebase, remove and clean up. The top bar shows the branch; the worktree picker still switches worktrees.
+- **History edits:** rewrite, cherry-pick, revert, reset, undo commit, drag to reorder, bisect, reflog and stacked branches. Reading history, Compare, Explain Commit and Find Risks stay.
+- **Settings → Terminal and Git**, and the commit identity and signing prompts.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added
