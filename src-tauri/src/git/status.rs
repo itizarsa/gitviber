@@ -42,6 +42,10 @@ pub struct FileChange {
     /// Untracked entries that are another repository's root. This repo's own linked
     /// worktrees are left out of status: the worktree picker reaches them.
     pub nested: Option<Nested>,
+    /// The nested repository the file is in, by its folder under the open repo; its path is
+    /// prefixed with that folder (see crate::nested).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repo: Option<String>,
 }
 
 #[derive(Serialize, Clone)]
@@ -99,6 +103,19 @@ pub struct RepoStatus {
     /// Set while git has left a message for the next commit, which `commit_template` reads, and
     /// changes with it: the message files' sizes and mtimes.
     pub prepared_message: Option<String>,
+    /// Nested repositories with changes, whose files the lists above carry (see crate::nested).
+    pub repos: Vec<NestedRepo>,
+}
+
+/// A nested repository that has changes: its folder under the open repo and where its branch is.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct NestedRepo {
+    pub path: String,
+    pub branch: Option<String>,
+    pub upstream_gone: bool,
+    pub ahead: u32,
+    pub behind: u32,
 }
 
 pub(crate) fn change(path: &str, old_path: Option<&str>, status: char) -> FileChange {
@@ -114,6 +131,7 @@ pub(crate) fn change(path: &str, old_path: Option<&str>, status: char) -> FileCh
         mode: None,
         submodule: None,
         nested: None,
+        repo: None,
     }
 }
 
@@ -252,6 +270,7 @@ pub fn status(repo: &Path) -> Result<RepoStatus, String> {
         conflicted: vec![],
         operation: dir.as_deref().and_then(operation_in),
         prepared_message: dir.as_deref().and_then(prepared_stamp),
+        repos: vec![],
     };
 
     let mut nested_roots = std::collections::HashSet::new();

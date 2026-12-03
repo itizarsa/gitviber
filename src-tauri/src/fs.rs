@@ -187,34 +187,44 @@ pub fn quick_open_files(root: &Path) -> Result<QuickOpenFiles, String> {
         files: list_files(root)?,
         repos: vec![],
     };
-    // This repo's linked worktrees are reached through the worktree picker, not listed again.
+    for rel in nested_repo_list(root) {
+        let Ok(files) = list_files(&root.join(&rel)) else {
+            continue;
+        };
+        out.files
+            .extend(files.into_iter().map(|f| format!("{rel}/{f}")));
+        out.repos.push(rel);
+    }
+    Ok(out)
+}
+
+/// The repositories nested in `root`'s worktree, by folder, sorted: untracked or ignored folders
+/// that are repos, and theirs in turn, down to NESTED_DEPTH and at most NESTED_MAX. This repo's
+/// linked worktrees are left out: the worktree picker reaches them.
+pub fn nested_repo_list(root: &Path) -> Vec<String> {
     let worktrees = worktree_paths(root);
+    let mut repos = vec![];
     let mut queue: Vec<(PathBuf, String, usize)> = nested_repos(root)
         .into_iter()
         .map(|rel| (root.join(&rel), rel, 1))
         .collect();
     while let Some((dir, rel, depth)) = queue.pop() {
-        if out.repos.len() >= NESTED_MAX {
+        if repos.len() >= NESTED_MAX {
             break;
         }
         let real = dir.canonicalize().unwrap_or_else(|_| dir.clone());
         if worktrees.contains(&real) {
             continue;
         }
-        let Ok(files) = list_files(&dir) else {
-            continue;
-        };
-        out.files
-            .extend(files.into_iter().map(|f| format!("{rel}/{f}")));
-        out.repos.push(rel.clone());
         if depth < NESTED_DEPTH {
             for inner in nested_repos(&dir) {
                 queue.push((dir.join(&inner), format!("{rel}/{inner}"), depth + 1));
             }
         }
+        repos.push(rel);
     }
-    out.repos.sort();
-    Ok(out)
+    repos.sort();
+    repos
 }
 
 /// Folders directly under `root`'s worktree that git reports as untracked or ignored and that

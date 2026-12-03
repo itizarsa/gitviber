@@ -1,6 +1,6 @@
 import { ask } from "@/lib/app/ask";
 import { ArrowLeftToLine, ArrowRightToLine, Check, Minus, Plus, Undo2 } from "lucide-react";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useListFilter } from "@/components/ListFilter";
 import { Windowed } from "@/components/Windowed";
 import { api, type FileChange, type RepoStatus } from "@/lib/api";
@@ -21,7 +21,8 @@ import { SubmoduleList, updateSubmodules, useSubmodules } from "./SubmoduleList"
 import { attempt, type Change, changeList, files, filtered, keptByRestore, leftOut, paths, sumLines } from "./changeList";
 import { ChangeRowMenu, FolderRowMenu } from "./ChangeRowMenu";
 import { OperationBanner } from "./OperationBanner";
-import { AllCaughtUp, collapsedSections, FolderRow, NestedRow, ReviewSummary, Row, Section, SectionBtn } from "./ChangeRows";
+import { AllCaughtUp, closedRepos, collapsedSections, FolderRow, NestedRow, RepoHeader, ReviewSummary, Row, Section, SectionBtn, SubSection, toggleRepo } from "./ChangeRows";
+import { byRepo, innerPath, ownOnly } from "./nestedGroups";
 import { changesView, closedFolders, folderKey, type Item, itemsOf, type Mtimes, ordered, toggleFolder } from "./changesView";
 import { foldersOf } from "@/lib/ui/pathTree";
 import { RowAction } from "@/components/RowAction";
@@ -65,6 +66,12 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
     // filter.matches follows the needle.
     [full, filter.needle, view, mtimes],
   );
+  // The open repo's lists, then each nested repo's that has changes (RepoStatus.repos). Until one
+  // has some, the panel is as it always was: just the open repo's, with no header.
+  const groups = useMemo(() => byRepo(status), [status]);
+  const own = groups[0];
+  const closedNested = closedRepos.use();
+  const repoKey = (path: string) => `${full.root}/${path}`;
   const allOrShown = (verb: string, n: number) => (filtering ? `${verb} ${n} shown` : `${verb} all`);
   const act = async (title: string, fn: () => Promise<unknown>) => {
     const done = await attempt(title, fn);
@@ -110,8 +117,9 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
     return rows.filter((r) => !out.has(selectionKey(r)));
   };
 
-  const stageAll = () => {
-    const { paths, skipped } = stageable(status.unstaged);
+  const stageAll = () => stageList(own.unstaged);
+  const stageList = (list: FileChange[]) => {
+    const { paths, skipped } = stageable(list);
     if (skipped) toast("info", leftOut(skipped), NESTED_EXPLAINED);
     if (paths.length) act("Stage failed", () => api.stage(paths));
   };
@@ -167,10 +175,11 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
       for (const r of rows) await api.resolveSide(r.file.path, side);
     });
 
-  const discardable = status.unstaged.filter((f) => f.status !== "?" && !keptByRestore(f));
+  const discardableOf = (list: FileChange[]) => list.filter((f) => f.status !== "?" && !keptByRestore(f));
+  const discardable = discardableOf(own.unstaged);
 
   // Nested repos can't be marked viewed, so every path here is stageable.
-  const viewedPaths = status.unstaged.filter((file) => !file.nested && viewed({ kind: "unstaged", file })).map((f) => f.path);
+  const viewedPaths = own.unstaged.filter((file) => !file.nested && viewed({ kind: "unstaged", file })).map((f) => f.path);
 
   // Untracked files have nothing to restore; like VS Code, discarding one deletes it (to the Trash here).
   // Tracked ones keep a copy of what they were in the Trash.
@@ -210,13 +219,17 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
     );
   };
 
+  // A nested repo's file goes in its own .gitignore, by its path there.
   const ignore = (list: FileChange[]) =>
     act("Could not update .gitignore", async () => {
-      const cur = await api.readFile(".gitignore");
-      if (cur.exists && (cur.binary || cur.lossy || cur.tooLarge)) throw new Error(".gitignore is not a plain text file");
-      const sep = cur.text && !cur.text.endsWith("\n") ? "\n" : "";
-      const lines = [...new Set(list.map((f) => ignorePattern(f.path)))].join("\n");
-      await api.writeFile(".gitignore", `${cur.text}${sep}${lines}\n`);
+      for (const repo of new Set(list.map((f) => f.repo))) {
+        const file = repo === undefined ? ".gitignore" : `${repo}/.gitignore`;
+        const cur = await api.readFile(file);
+        if (cur.exists && (cur.binary || cur.lossy || cur.tooLarge)) throw new Error(`${file} is not a plain text file`);
+        const sep = cur.text && !cur.text.endsWith("\n") ? "\n" : "";
+        const lines = [...new Set(list.filter((f) => f.repo === repo).map((f) => ignorePattern(innerPath(f))))].join("\n");
+        await api.writeFile(file, `${cur.text}${sep}${lines}\n`);
+      }
     });
 
   const all = changeList(status);
@@ -228,13 +241,17 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
   const active = activeKey === null ? undefined : all[index.get(activeKey) ?? -1];
 
   // The rows each list shows: its files, or in the tree view its folders and the files of open ones.
-  const listed = useMemo(() => {
+  const listedGroups = useMemo(() => {
     const of = (kind: Change["kind"], list: FileChange[]) => itemsOf(kind, list, view, mtimes, closed);
-    return { conflict: of("conflict", status.conflicted), staged: of("staged", status.staged), unstaged: of("unstaged", status.unstaged) };
-  }, [status, view, mtimes, closed]);
+    return groups.map((g) => ({ repo: g.repo, conflict: of("conflict", g.conflicted), staged: of("staged", g.staged), unstaged: of("unstaged", g.unstaged) }));
+  }, [groups, view, mtimes, closed]);
+  const listed = listedGroups[0];
   const keyOf = (it: Item) => (it.type === "folder" ? it.key : selectionKey(it));
   // What ↑/↓ go along: the rows shown, but not nested repositories, which can't be picked.
-  const nav = (["conflict", "staged", "unstaged"] as const).flatMap((kind) => listed[kind].filter((it) => it.type === "folder" || !it.file.nested));
+  // A closed nested repo's rows aren't on screen, so they're not on the way either.
+  const nav = listedGroups
+    .filter((g) => !g.repo || !closedNested.includes(repoKey(g.repo.path)))
+    .flatMap((g) => (["conflict", "staged", "unstaged"] as const).flatMap((kind) => g[kind].filter((it) => it.type === "folder" || !it.file.nested)));
   const navKeys = nav.map(keyOf);
   const navIndex = new Map(navKeys.map((k, i) => [k, i]));
   const shownFiles = navKeys.flatMap((k) => (index.has(k) ? [all[index.get(k)!]] : []));
@@ -500,7 +517,8 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
             sel={sel}
             rows={rows}
             root={status.root}
-            canStash={!status.operation}
+            // A nested repo's files stash in it, not here: no stash from this window.
+            canStash={!status.operation && sel.file.repo === undefined}
             viewed={viewed}
             setViewed={markViewed}
             onOpen={onOpen}
@@ -548,7 +566,7 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
             path={it.path}
             rows={rows}
             root={status.root}
-            canStash={!status.operation}
+            canStash={!status.operation && rows.every((r) => r.file.repo === undefined)}
             viewed={viewed}
             setViewed={markViewed}
             onRevealInExplorer={onRevealInExplorer}
@@ -567,8 +585,7 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
   };
 
   /** A section's rows; with thousands, only those near the screen (and the open, tab-stop and `reach` rows). */
-  const rowsOf = (kind: Change["kind"], title: string) => {
-    const items = listed[kind];
+  const rowsOf = (items: Item[], title: string) => {
     const keep = [activeKey, tabStop, reach].map((k) => items.findIndex((it) => keyOf(it) === k));
     const render = (it: Item) => (it.type === "folder" ? folderRow(it) : it.file.nested ? <NestedRow key={it.file.path} file={it.file} depth={it.depth} label={it.name} /> : row(it));
     return (
@@ -578,21 +595,21 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
     );
   };
 
-  const conflicts = status.conflicted.length > 0 && (
+  const conflicts = own.conflicted.length > 0 && (
     <Section
       title="Conflicts"
-      count={status.conflicted.length}
+      count={own.conflicted.length}
       tone="text-conflict"
       pinned={!!pickedConflicts}
       action={pickedConflicts && <SectionBtn onClick={() => markResolved(pickedConflicts)}>Mark {files(pickedConflicts.length)} resolved</SectionBtn>}
     >
-      {rowsOf("conflict", "Conflicts")}
+      {rowsOf(listed.conflict, "Conflicts")}
     </Section>
   );
-  const staged = status.staged.length > 0 && (
+  const staged = own.staged.length > 0 && (
     <Section
       title="Staged"
-      count={status.staged.length}
+      count={own.staged.length}
       pinned={!!pickedStaged}
       action={
         pickedStaged ? (
@@ -600,18 +617,18 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
         ) : (
           <>
             <SectionBtn onClick={() => onOpen({ kind: "changes", list: "staged" }, true)}>Open All</SectionBtn>
-            <SectionBtn onClick={() => act("Unstage failed", () => api.unstage(status.staged))}>{allOrShown("Unstage", status.staged.length)}</SectionBtn>
+            <SectionBtn onClick={() => act("Unstage failed", () => api.unstage(own.staged))}>{allOrShown("Unstage", own.staged.length)}</SectionBtn>
           </>
         )
       }
     >
-      {rowsOf("staged", "Staged")}
+      {rowsOf(listed.staged, "Staged")}
     </Section>
   );
-  const changes = status.unstaged.length > 0 && (
+  const changes = own.unstaged.length > 0 && (
     <Section
       title="Changes"
-      count={status.unstaged.length}
+      count={own.unstaged.length}
       pinned={!!pickedChanges}
       action={
         pickedChanges ? (
@@ -629,13 +646,65 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
                 Stage {viewedPaths.length} viewed{filtering && " shown"}
               </SectionBtn>
             )}
-            <SectionBtn onClick={stageAll}>{allOrShown("Stage", stageable(status.unstaged).paths.length)}</SectionBtn>
+            <SectionBtn onClick={stageAll}>{allOrShown("Stage", stageable(own.unstaged).paths.length)}</SectionBtn>
           </>
         )
       }
     >
-      {rowsOf("unstaged", "Changes")}
+      {rowsOf(listed.unstaged, "Changes")}
     </Section>
+  );
+  // Each nested repo with changes: its header, which closes it, then its lists, whose actions
+  // run in it (the paths carry its folder; crate::nested routes them).
+  const nestedSections = listedGroups.slice(1).flatMap((g, i): [string, ReactNode][] => {
+    const lists = groups[i + 1];
+    const repo = g.repo!;
+    const count = lists.conflicted.length + lists.staged.length + lists.unstaged.length;
+    if (!count) return [];
+    const key = repoKey(repo.path);
+    const open = !closedNested.includes(key);
+    const discardHere = discardableOf(lists.unstaged);
+    return [
+      [
+        `repo:${key}`,
+        <div key={key}>
+          <RepoHeader name={repo.path} repo={repo} count={count} open={open} onToggle={() => toggleRepo(key)} />
+          {open && (
+            <div className="py-0.5">
+              {lists.conflicted.length > 0 && (
+                <SubSection title="Conflicts" count={lists.conflicted.length} tone="text-conflict">
+                  {rowsOf(g.conflict, `${repo.path} conflicts`)}
+                </SubSection>
+              )}
+              {lists.staged.length > 0 && (
+                <SubSection title="Staged" count={lists.staged.length} action={<SectionBtn onClick={() => act("Unstage failed", () => api.unstage(lists.staged))}>{allOrShown("Unstage", lists.staged.length)}</SectionBtn>}>
+                  {rowsOf(g.staged, `${repo.path} staged`)}
+                </SubSection>
+              )}
+              {lists.unstaged.length > 0 && (
+                <SubSection
+                  title="Changes"
+                  count={lists.unstaged.length}
+                  action={
+                    <>
+                      {discardHere.length > 0 && <SectionBtn onClick={() => discard(discardHere)}>{filtering ? `Discard ${discardHere.length} shown…` : "Discard"}</SectionBtn>}
+                      <SectionBtn onClick={() => stageList(lists.unstaged)}>{allOrShown("Stage", stageable(lists.unstaged).paths.length)}</SectionBtn>
+                    </>
+                  }
+                >
+                  {rowsOf(g.unstaged, `${repo.path} changes`)}
+                </SubSection>
+              )}
+            </div>
+          )}
+        </div>,
+      ],
+    ];
+  });
+  // With nested repos listed, the open repo's lists get a header too, so it's clear whose they are.
+  const ownCount = own.conflicted.length + own.staged.length + own.unstaged.length;
+  const ownHeader = nestedSections.length > 0 && ownCount > 0 && (
+    <RepoHeader name={full.root.split(/[\\/]/).filter(Boolean).pop() ?? full.root} repo={{ branch: full.branch, ahead: full.ahead, behind: full.behind, upstreamGone: full.upstreamGone }} count={ownCount} />
   );
   const reviewNotes = useNotes().length > 0 && <ReviewNotes changes={all} onOpen={onOpen} />;
   const stashList = (stashes.length > 0 || total.length > 0) && (
@@ -650,13 +719,15 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
   );
   // In the list or, closed, below it: RepoPanes' way, so a closed section stays out of the way.
   const sections = ([
+    ["Repo", ownHeader],
     ["Conflicts", conflicts],
     ["Staged", staged],
     ["Changes", changes],
+    ...nestedSections,
     ["Review Notes", reviewNotes],
     ["Stashes", stashList],
     ["Submodules", submoduleList],
-  ] as const).filter(([, s]) => s);
+  ] as [string, ReactNode][]).filter(([, s]) => s);
   const collapsed = collapsedSections.use();
 
   return (
@@ -681,7 +752,7 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
           {sections.filter(([t]) => collapsed.includes(t)).map(([t, s]) => <Fragment key={t}>{s}</Fragment>)}
         </div>
       )}
-      {stashing && <StashDialog status={full} paths={stashing} onClose={() => setStashing(null)} refresh={refresh} />}
+      {stashing && <StashDialog status={ownOnly(full)} paths={stashing} onClose={() => setStashing(null)} refresh={refresh} />}
       {status.operation && !status.operation.split && (
         <div className="shrink-0 border-t border-border bg-panel px-3 py-2.5 text-[11.5px] text-muted-foreground">
           A {status.operation.kind} is in progress. Resolve the conflicts, then use <span className="font-medium text-foreground">Continue</span> above.

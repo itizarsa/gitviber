@@ -135,9 +135,17 @@ fn watcher_still_follows_submodules() {
         Some(Kind::Worktree),
         "edits in a submodule are part of this repo's status"
     );
-    // A plain nested repo (a .git dir) is still ignored.
+    // A plain nested repo (a .git dir) counts too: Changes lists its files (crate::nested).
     init(&r.join("vendor/x"));
-    assert_eq!(classify(&r, &r.join("vendor/x/f.txt")), None);
+    assert_eq!(
+        classify(&r, &r.join("vendor/x/f.txt")),
+        Some(Kind::Worktree)
+    );
+    assert_eq!(
+        classify(&r, &r.join("vendor/x/.git/index")),
+        Some(Kind::Git)
+    );
+    assert_eq!(classify(&r, &r.join("vendor/x/.git/objects/ab/cd")), None);
 
     // The submodule opened on its own: its git dir is .git/modules/sub, own and common at once.
     let ext = ExternalGitDirs::find(&r.join("sub"));

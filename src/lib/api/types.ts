@@ -18,6 +18,18 @@ export interface FileChange {
   submodule: string | null;
   /** Untracked entry that is another repository's root (never one of this repo's worktrees). */
   nested: Nested | null;
+  /** The nested repository the file is in, by its folder; `path` starts with it (RepoStatus.repos). */
+  repo?: string;
+}
+
+/** A nested repository with changes, its files in the open repo's lists under its folder. */
+export interface NestedRepo {
+  /** Its folder under the open repo. */
+  path: string;
+  branch: string | null;
+  upstreamGone: boolean;
+  ahead: number;
+  behind: number;
 }
 
 export interface Nested {
@@ -111,6 +123,8 @@ export interface RepoStatus {
   operation: Operation | null;
   /** Set while git has left a message for the next commit (a squash merge, `cherry-pick -n`), which commitTemplate returns; changes with it. */
   preparedMessage: string | null;
+  /** Nested repositories with changes, in path order; their files are in the lists above. */
+  repos: NestedRepo[];
   /** origin's page on GitHub (null: not there); undefined with `origin`. */
   webUrl?: string | null;
 }

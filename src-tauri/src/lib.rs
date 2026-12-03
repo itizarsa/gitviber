@@ -24,6 +24,7 @@ mod lines;
 mod local_socket;
 mod menu;
 mod navigation;
+mod nested;
 mod network;
 mod objc;
 mod open_in;

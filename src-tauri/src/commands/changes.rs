@@ -9,7 +9,8 @@ use tauri::State;
 
 #[tauri::command]
 pub async fn status(state: State<'_, AppState>) -> Res<git::RepoStatus> {
-    read_repo(&state, git::status).await
+    let nested = state.nested.clone();
+    read_repo(&state, move |r| crate::nested::status(r, &nested.of(r))).await
 }
 
 #[tauri::command]
@@ -19,12 +20,26 @@ pub async fn branch_review(state: State<'_, AppState>, base: String) -> Res<git:
 
 #[tauri::command]
 pub async fn stage(state: State<'_, AppState>, paths: Vec<String>, allow_nested: bool) -> Res<()> {
-    indexed(&state, move |r| git::stage_with(r, &paths, allow_nested)).await
+    let nested = state.nested.clone();
+    indexed(&state, move |r| {
+        for (dir, list) in nested.group(r, &paths) {
+            git::stage_with(&dir, &list, allow_nested)?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn unstage(state: State<'_, AppState>, paths: Vec<String>) -> Res<()> {
-    indexed(&state, move |r| git::unstage(r, &paths)).await
+    let nested = state.nested.clone();
+    indexed(&state, move |r| {
+        for (dir, list) in nested.group(r, &paths) {
+            git::unstage(&dir, &list)?;
+        }
+        Ok(())
+    })
+    .await
 }
 
 /// Removes a stale index.lock that `path`, from git's error, names; see git::remove_index_lock.
@@ -37,25 +52,40 @@ pub async fn remove_index_lock(state: State<'_, AppState>, path: String) -> Res<
 #[tauri::command]
 pub async fn discard(state: State<'_, AppState>, paths: Vec<String>) -> Res<()> {
     let index = state.index.clone();
+    let nested = state.nested.clone();
     in_repo(&state, move |r| {
-        let list = paths.clone();
-        let write = move |r: &Path| git::discard(r, &list).map(|_| vec![]);
-        crate::backup::replace(r, "discarded", &paths, &index, write).map(|_| ())
+        for (dir, paths) in nested.group(r, &paths) {
+            let list = paths.clone();
+            let write = move |r: &Path| git::discard(r, &list).map(|_| vec![]);
+            crate::backup::replace(&dir, "discarded", &paths, &index, write)?;
+        }
+        Ok(())
     })
     .await
 }
 
 /// Stages, unstages or discards some of a file's changed lines; a discard can be undone.
 #[tauri::command]
-pub async fn change_lines(state: State<'_, AppState>, request: lines::Request) -> Res<()> {
+pub async fn change_lines(state: State<'_, AppState>, mut request: lines::Request) -> Res<()> {
+    // A nested repo's file: its lines change there, by its path in it.
+    let root = crate::state::repo(&state)?;
+    let (dir, path) = state.nested.one(&root, &request.path);
+    if dir != root {
+        let repos = state.nested.of(&root);
+        request.old_path = request
+            .old_path
+            .map(|o| crate::nested::same_repo(&root, &repos, &dir, &o));
+        request.path = path;
+    }
     if request.action != "discard" {
-        return indexed(&state, move |r| lines::run(r, &request)).await;
+        let lock = state.index.clone();
+        return blocking(move || with_index_lock(&lock, &dir, |r| lines::run(r, &request))).await;
     }
     let index = state.index.clone();
-    in_repo(&state, move |r| {
+    blocking(move || {
         let paths = [request.path.clone()];
         let write = move |r: &Path| lines::run(r, &request).map(|_| vec![]);
-        crate::backup::replace(r, "discarded", &paths, &index, write).map(|_| ())
+        crate::backup::replace(&dir, "discarded", &paths, &index, write).map(|_| ())
     })
     .await
 }
@@ -146,7 +176,12 @@ pub fn suggest_cancel(state: State<'_, AppState>, kind: suggest::Kind) {
 
 #[tauri::command]
 pub async fn resolve_side(state: State<'_, AppState>, path: String, side: git::Side) -> Res<()> {
-    indexed(&state, move |r| git::resolve_side(r, &path, side)).await
+    let nested = state.nested.clone();
+    indexed(&state, move |r| {
+        let (dir, path) = nested.one(r, &path);
+        git::resolve_side(&dir, &path, side)
+    })
+    .await
 }
 
 /// A conflicted file's sides: merged again in diff3 style for each conflict's base, and how
@@ -156,5 +191,10 @@ pub async fn conflict_base(
     state: State<'_, AppState>,
     path: String,
 ) -> Res<Option<git::ConflictSides>> {
-    read_repo(&state, move |r| git::conflict_sides(r, &path)).await
+    let nested = state.nested.clone();
+    read_repo(&state, move |r| {
+        let (dir, path) = nested.one(r, &path);
+        git::conflict_sides(&dir, &path)
+    })
+    .await
 }
