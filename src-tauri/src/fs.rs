@@ -167,6 +167,109 @@ pub fn list_files(root: &Path) -> Result<Vec<String>, String> {
         .collect())
 }
 
+/// What quick open searches: this repo's files plus every nested repository's, each listed by
+/// its own rules. A nested repo is a folder git reports as untracked or ignored that holds a
+/// `.git`; a home folder that ignores everything and keeps its projects inside is the case this
+/// is for. `repos` are the nested repos' paths, relative to the root, for labelling results.
+#[derive(Serialize, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct QuickOpenFiles {
+    pub files: Vec<String>,
+    pub repos: Vec<String>,
+}
+
+/// How deep nested repos are followed, and how many are listed at most.
+const NESTED_DEPTH: usize = 3;
+const NESTED_MAX: usize = 64;
+
+pub fn quick_open_files(root: &Path) -> Result<QuickOpenFiles, String> {
+    let mut out = QuickOpenFiles {
+        files: list_files(root)?,
+        repos: vec![],
+    };
+    // This repo's linked worktrees are reached through the worktree picker, not listed again.
+    let worktrees = worktree_paths(root);
+    let mut queue: Vec<(PathBuf, String, usize)> = nested_repos(root)
+        .into_iter()
+        .map(|rel| (root.join(&rel), rel, 1))
+        .collect();
+    while let Some((dir, rel, depth)) = queue.pop() {
+        if out.repos.len() >= NESTED_MAX {
+            break;
+        }
+        let real = dir.canonicalize().unwrap_or_else(|_| dir.clone());
+        if worktrees.contains(&real) {
+            continue;
+        }
+        let Ok(files) = list_files(&dir) else {
+            continue;
+        };
+        out.files
+            .extend(files.into_iter().map(|f| format!("{rel}/{f}")));
+        out.repos.push(rel.clone());
+        if depth < NESTED_DEPTH {
+            for inner in nested_repos(&dir) {
+                queue.push((dir.join(&inner), format!("{rel}/{inner}"), depth + 1));
+            }
+        }
+    }
+    out.repos.sort();
+    Ok(out)
+}
+
+/// Folders directly under `root`'s worktree that git reports as untracked or ignored and that
+/// are repositories themselves. `traditional` reports a wholly ignored folder (node_modules) as
+/// one line, so nothing is walked.
+fn nested_repos(root: &Path) -> Vec<String> {
+    let args = [
+        "status",
+        "--porcelain=v2",
+        "-z",
+        "--ignored=traditional",
+        "--untracked-files=normal",
+        "--ignore-submodules=all",
+    ];
+    let Ok(out) = git::run(root, &args) else {
+        return vec![];
+    };
+    let mut fields = out.split(|&b| b == 0);
+    let mut repos = vec![];
+    while let Some(field) = fields.next() {
+        if field.starts_with(b"2 ") {
+            fields.next();
+            continue;
+        }
+        let Some(raw) = field
+            .strip_prefix(b"! ")
+            .or_else(|| field.strip_prefix(b"? "))
+        else {
+            continue;
+        };
+        let raw = String::from_utf8_lossy(raw);
+        let Some(path) = raw.strip_suffix('/') else {
+            continue;
+        };
+        if root.join(path).join(".git").exists() {
+            repos.push(path.to_string());
+        }
+    }
+    repos
+}
+
+/// Real paths of every worktree of the repo at `root`, its own included.
+fn worktree_paths(root: &Path) -> std::collections::HashSet<PathBuf> {
+    let Ok(out) = git::run(root, &["worktree", "list", "--porcelain", "-z"]) else {
+        return Default::default();
+    };
+    out.split(|&b| b == 0)
+        .filter_map(|f| f.strip_prefix(b"worktree "))
+        .map(|p| {
+            let p = PathBuf::from(String::from_utf8_lossy(p).into_owned());
+            p.canonicalize().unwrap_or(p)
+        })
+        .collect()
+}
+
 /// What the explorer's filter adds to `list_files`: ignored files one by one, and an ignored
 /// folder (node_modules) as one entry, not walked into; it opens lazily, as in the tree.
 /// `ls-files --ignored --directory` would also list a folder that only holds ignored files
@@ -584,6 +687,51 @@ mod tests {
         let mut files = list_files(root).unwrap();
         files.sort();
         assert_eq!(files, [".gitignore", "src/new file.rs", "tracked.txt"]);
+    }
+
+    #[test]
+    fn quick_open_lists_an_ignored_nested_repo_by_its_own_rules() {
+        let sb = Sandbox::new("nested");
+        let root = &sb.0;
+        git::run(root, &["init", "-q"]).unwrap();
+        // A home folder: everything ignored but what it lists back.
+        fs::write(root.join(".gitignore"), "/*\n!/.gitignore\n!/notes.md\n").unwrap();
+        fs::write(root.join("notes.md"), "x").unwrap();
+        let app = root.join("app");
+        fs::create_dir_all(app.join("src")).unwrap();
+        git::run(&app, &["init", "-q"]).unwrap();
+        fs::write(app.join(".gitignore"), "node_modules/\n").unwrap();
+        fs::write(app.join("src/main.rs"), "x").unwrap();
+        fs::create_dir_all(app.join("node_modules/pkg")).unwrap();
+        fs::write(app.join("node_modules/pkg/index.js"), "x").unwrap();
+        git::run(&app, &["add", "src/main.rs"]).unwrap();
+        let mut got = quick_open_files(root).unwrap();
+        got.files.sort();
+        assert_eq!(
+            got.files,
+            [
+                ".gitignore",
+                "app/.gitignore",
+                "app/src/main.rs",
+                "notes.md"
+            ]
+        );
+        assert_eq!(got.repos, ["app"]);
+    }
+
+    #[test]
+    fn quick_open_skips_ignored_folders_that_are_not_repos() {
+        let sb = Sandbox::new("nested-plain");
+        let root = &sb.0;
+        git::run(root, &["init", "-q"]).unwrap();
+        fs::write(root.join(".gitignore"), "node_modules/\n").unwrap();
+        fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
+        fs::write(root.join("node_modules/pkg/index.js"), "x").unwrap();
+        fs::write(root.join("kept.txt"), "x").unwrap();
+        let mut got = quick_open_files(root).unwrap();
+        got.files.sort();
+        assert_eq!(got.files, [".gitignore", "kept.txt"]);
+        assert!(got.repos.is_empty());
     }
 
     #[test]

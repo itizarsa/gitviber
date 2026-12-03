@@ -106,6 +106,12 @@ pub async fn list_files(state: State<'_, AppState>) -> Res<Vec<String>> {
     in_repo(&state, fs::list_files).await
 }
 
+/// What quick open searches: this repo's files and its nested repositories'.
+#[tauri::command]
+pub async fn quick_open_files(state: State<'_, AppState>) -> Res<fs::QuickOpenFiles> {
+    in_repo(&state, fs::quick_open_files).await
+}
+
 #[tauri::command]
 pub async fn list_ignored(state: State<'_, AppState>) -> Res<Vec<fs::Entry>> {
     in_repo(&state, fs::list_ignored).await

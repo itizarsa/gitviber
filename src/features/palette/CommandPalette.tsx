@@ -6,7 +6,7 @@ import { bindingsFor, COMMANDS, formatChord, isCommandId } from "@/lib/commands/
 import { fuzzyMatch, type Match, matchPath, prepareQuery } from "@/lib/ui/fuzzy";
 import { type Action, hasHandler, MENU_ACTION_INFO, MENU_ACTIONS, matchesCommand, runCommand } from "@/lib/commands/keybindings";
 import { pointerMoved } from "@/lib/ui/pointer";
-import { useSettings } from "@/lib/settings";
+import { hiddenFromQuickOpen, useSettings } from "@/lib/settings";
 import { openTerminal, useTerminalsMaximized, useTerminalsOpen } from "@/lib/terminal/terminals";
 import { cn } from "@/lib/utils";
 import { folderName, splitPath } from "@/lib/path";
@@ -79,7 +79,8 @@ function rememberFile(root: string, path: string) {
 }
 
 // A repo's file list, kept between opens so the palette shows it at once while a new one loads.
-let files: { root: string; list: string[] } | null = null;
+// `repos` are the nested repositories the list reaches into, relative to the root.
+let files: { root: string; list: string[]; repos: string[] } | null = null;
 
 interface Item {
   key: string;
@@ -91,13 +92,13 @@ export function CommandPalette() {
   const state = shown.use();
   const [query, setQuery] = useState("");
   const [mode, setMode] = useState<Mode>("files");
-  const [list, setList] = useState<string[] | null>(null);
+  const [listed, setListed] = useState<{ list: string[]; repos: string[] } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // What was picked runs once the palette has closed and its dialog no longer blocks commands.
   const picked = useRef<(() => void) | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const listId = useId();
-  const { keybindings } = useSettings();
+  const { keybindings, quickOpenHide } = useSettings();
   const terminalOpen = useTerminalsOpen();
   const terminalMaximized = useTerminalsMaximized();
 
@@ -114,12 +115,12 @@ export function CommandPalette() {
   useEffect(() => {
     if (!wantsFiles || !root) return;
     let live = true;
-    setList(files?.root === root ? files.list : null);
+    setListed(files?.root === root ? files : null);
     setError(null);
-    api.listFiles().then(
-      (list) => {
-        files = { root, list };
-        if (live) setList(list);
+    api.quickOpenFiles().then(
+      ({ files: list, repos }) => {
+        files = { root, list, repos };
+        if (live) setListed(files);
       },
       (e) => live && setError(errorMessage(e)),
     );
@@ -127,6 +128,18 @@ export function CommandPalette() {
       live = false;
     };
   }, [wantsFiles, root, state?.id]);
+
+  // Hidden names are dropped once per list, not on every keystroke.
+  const list = useMemo(() => {
+    if (!listed) return null;
+    const hide = new Set(quickOpenHide);
+    return hide.size ? listed.list.filter((p) => !hiddenFromQuickOpen(p, hide)) : listed.list;
+  }, [listed, quickOpenHide]);
+  // The nested repo a path is in, deepest first, for its badge.
+  const repoOf = useMemo(() => {
+    const repos = [...(listed?.repos ?? [])].sort((a, b) => b.length - a.length);
+    return (path: string) => repos.find((r) => path.startsWith(`${r}/`));
+  }, [listed]);
 
   // Straight from the box, not useDeferredValue: ↵ must run what it says now, not what an older render listed.
   const items = useMemo((): Item[] => {
@@ -202,11 +215,12 @@ export function CommandPalette() {
       row: () => (
         <>
           <PathRow path={path} hits={match.hits} />
+          {repoOf(path) && <span className="shrink-0 rounded-sm bg-elevated px-1 font-mono text-[10.5px] leading-4 text-muted-foreground in-aria-selected:bg-transparent in-aria-selected:text-primary-foreground/90">{folderName(repoOf(path)!)}</span>}
           {recent.includes(path) && !query.trim() && <span className="shrink-0 text-[10.5px] text-muted-foreground in-aria-selected:text-primary-foreground/90">recently opened</span>}
         </>
       ),
     }));
-  }, [state, query, mode, list, keybindings, terminalOpen, terminalMaximized]);
+  }, [state, query, mode, list, repoOf, keybindings, terminalOpen, terminalMaximized]);
   const { index, setIndex, move } = usePickerIndex(items.length, { wrap: true });
 
   useEffect(() => setIndex(0), [query, mode, state, list]);

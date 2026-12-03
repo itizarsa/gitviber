@@ -222,6 +222,8 @@ export interface Settings {
   keybindings: Record<string, string[]>;
   /** Repos (main worktree paths) whose commits are signed off: people who sign off always do. Set from the commit box. */
   signOffRepos: string[];
+  /** Folder or file names quick open leaves out, in this repo and its nested ones: build output and dependencies. */
+  quickOpenHide: string[];
   /** Minutes between quiet fetches of the open repo (one of FETCH_INTERVALS); 0 is off. */
   backgroundFetch: number;
   /** New worktrees go in `<worktreeRoot>/<project>/` rather than `<project>.worktrees` beside it; null is off. */
@@ -257,6 +259,14 @@ const clampCodeFont = (size: number) => Math.min(CODE_FONT_MAX, Math.max(CODE_FO
 const clampTerminalFont = (size: number) => Math.min(TERMINAL_FONT_MAX, Math.max(TERMINAL_FONT_MIN, Math.round(size)));
 export const UI_SCALES = [0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.4, 1.5];
 
+
+/** What quick open hides unless the user changes it: build output and dependency folders. */
+export const QUICK_OPEN_HIDE = ["node_modules", "target", "dist", "build", ".next", ".venv", "__pycache__", "vendor", ".DS_Store"];
+
+/** Whether quick open hides `path`: any of its folder or file names is in `hide`. */
+export function hiddenFromQuickOpen(path: string, hide: ReadonlySet<string>): boolean {
+  return path.split("/").some((part) => hide.has(part));
+}
 const DEFAULTS: Settings = {
   codeFont: DEFAULT_CODE_FONT,
   customCodeFont: "",
@@ -302,6 +312,7 @@ const DEFAULTS: Settings = {
   shortcutOverlay: true,
   keybindings: {},
   signOffRepos: [],
+  quickOpenHide: QUICK_OPEN_HIDE,
   // Off until asked for: a fetch can prompt for an SSH key (1Password, a hardware key) every few minutes.
   backgroundFetch: 0,
   worktreeRoot: null,
@@ -393,6 +404,7 @@ function load(): Settings {
     s.reviewModels = validModels(s.reviewModels);
     s.reviewEfforts = validEfforts(s.reviewEfforts);
     if (typeof s.reviewLanguage !== "string") s.reviewLanguage = DEFAULTS.reviewLanguage;
+    s.quickOpenHide = Array.isArray(s.quickOpenHide) ? s.quickOpenHide.filter((n: unknown) => typeof n === "string" && n) : DEFAULTS.quickOpenHide;
     s.signOffRepos = Array.isArray(s.signOffRepos) ? s.signOffRepos.filter((p: unknown) => typeof p === "string") : DEFAULTS.signOffRepos;
     if (!FETCH_INTERVALS.includes(s.backgroundFetch)) s.backgroundFetch = DEFAULTS.backgroundFetch;
     if (typeof s.worktreeRoot !== "string") s.worktreeRoot = null;

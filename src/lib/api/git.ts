@@ -92,6 +92,8 @@ export const api = {
   listDir: (path: string) => invoke<Entry[]>("list_dir", { path }),
   /** Tracked and untracked files, not ignored ones: what quick open searches. */
   listFiles: () => invoke<string[]>("list_files"),
+  /** This repo's files and its nested repositories' (`repos`, relative to the root), for quick open. */
+  quickOpenFiles: () => invoke<{ files: string[]; repos: string[] }>("quick_open_files"),
   /** Ignored files, and ignored folders whole (node_modules, not what's in it): what the explorer's filter adds to listFiles. */
   listIgnored: () => invoke<Entry[]>("list_ignored"),
   /** Each repo path's kind on disk, null when it's missing: ignored files and folders, which listFiles leaves out. */

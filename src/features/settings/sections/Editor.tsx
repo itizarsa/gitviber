@@ -1,4 +1,7 @@
-import { CODE_FONT_MAX, CODE_FONT_MIN, CODE_FONT_WEIGHTS, type CodeFont, type CodeFontWeight, codeFontChoices, codeFontFamily, DEFAULT_FONT_SIZE, updateSettings, useSettings } from "@/lib/settings";
+import { useEffect, useState } from "react";
+import { CODE_FONT_MAX, CODE_FONT_MIN, CODE_FONT_WEIGHTS, type CodeFont, type CodeFontWeight, codeFontChoices, codeFontFamily, DEFAULT_FONT_SIZE, QUICK_OPEN_HIDE, updateSettings, useSettings } from "@/lib/settings";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/ui/segmented";
 import { Switch } from "@/components/ui/switch";
 import { Field, FontPicker, Group, SizeStepper } from "@/features/settings/controls";
@@ -66,6 +69,33 @@ export function EditorSection() {
           <Switch checked={s.markdownPreview} onChange={(v) => updateSettings({ markdownPreview: v })} />
         </Field>
       </Group>
+      <Group title="Quick open">
+        <Field label="Hide from quick open" hint="Folder or file names ⌘P leaves out, here and in nested repos. Separate with commas.">
+          <HideList value={s.quickOpenHide} />
+        </Field>
+      </Group>
     </>
+  );
+}
+
+/** The names as one comma-separated line, saved on leaving the field or ↵. */
+function HideList({ value }: { value: string[] }) {
+  const [text, setText] = useState(value.join(", "));
+  useEffect(() => setText(value.join(", ")), [value]);
+  const save = () => {
+    const names = [...new Set(text.split(",").map((n) => n.trim()).filter(Boolean))];
+    if (names.join() !== value.join()) updateSettings({ quickOpenHide: names });
+    else setText(value.join(", "));
+  };
+  const isDefault = value.join() === QUICK_OPEN_HIDE.join();
+  return (
+    <div className="flex w-full items-center gap-2 sm:w-96">
+      <Input value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === "Enter" && save()} spellCheck={false} className="font-mono" />
+      {!isDefault && (
+        <Button variant="ghost" size="sm" onClick={() => updateSettings({ quickOpenHide: QUICK_OPEN_HIDE })}>
+          Reset
+        </Button>
+      )}
+    </div>
   );
 }
