@@ -6,6 +6,12 @@ on GitHub are its section below.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-03
+
+### Added
+
+- **Changes groups nested repos.** A repo whose `.gitignore` leaves out the repos inside it (a home folder of projects) shows each nested repo with changes in its own section, with its branch and count. Staging, discarding and diffs work in that repo; edits inside it refresh the list. Stash isn't offered for nested files yet.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
@@ -695,7 +701,8 @@ with `.deb`, `.rpm` and AppImage builds for Linux.
   repository from the welcome screen.
 - Help → Show Logs and Copy Diagnostics for bug reports. No telemetry.
 
-[Unreleased]: https://github.com/itizarsa/gitviber/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/itizarsa/gitviber/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/itizarsa/gitviber/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/itizarsa/gitviber/compare/v0.3.9...v0.4.0
 [0.3.9]: https://github.com/itizarsa/gitviber/compare/v0.3.8...v0.3.9
 [0.3.8]: https://github.com/itizarsa/gitviber/compare/v0.3.7...v0.3.8
