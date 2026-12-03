@@ -104,7 +104,8 @@ export const COMMANDS = [
   { id: "explorer.delete", title: "Delete File", category: "Explorer", keys: ["cmd+backspace"], local: "the explorer" },
   // The Compare screen: any two branches, tags or commits against each other.
   { id: "git.compareBranches", title: "Compare Branches…", category: "Git", keys: [] },
-  { id: "git.switchWorktree", title: "Switch Worktree", category: "Git", keys: [] },
+  // The top bar's checkout menu: another checkout of the repo, or another branch in this one.
+  { id: "git.switchWorktree", title: "Pick Checkout or Branch…", category: "Git", keys: [] },
   // Local: only `local` listens for it.
   { id: "git.selectAllChanges", title: "Select All Changes", category: "Git", keys: ["cmd+a"], local: "the changes list" },
   // Where "/" takes ⇧ (Turkish, German ⇧7).

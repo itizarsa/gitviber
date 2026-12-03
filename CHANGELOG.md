@@ -10,6 +10,8 @@ on GitHub are its section below.
 
 - **Folders and their repos in the sidebar.** The repo tiles are now a list of rows. Each added folder is a section: a repo folder (a home repo whose `.gitignore` leaves out the projects inside it) is a row with its nested repos under it; a plain folder is a heading over the repos found in it, three levels deep. Each row shows the branch of the checkout it opens, `+N more` when its other worktrees have changes, and its changed-file count. Clicking a row opens the repo in the checkout it was last shown in.
 - **A Stashes tab**, with its count, listing stashes to read.
+- **The top bar names where you are**: folder / repo / branch, then the checkout's path, and a Go to file in any repo button (⌘P).
+- **A checkout menu on the branch.** "Look at … in" lists every checkout of the repo (main folder and worktrees, wherever they are) with its change count; picking one shows it, and the repo's row opens it next time. "Switch this checkout to" lists local branches: switching asks first, says how many uncommitted files come along, and shows git's own error if it refuses. A branch checked out elsewhere opens that checkout instead.
 
 ### Changed
 
@@ -19,12 +21,13 @@ on GitHub are its section below.
 ### Removed
 
 - **Nested repos' changes in Changes**, from 0.5.0: each nested repo is a row of its own now.
+- **The worktree picker and worktree colors**: the checkout menu replaces them.
 
 - **The built-in terminal**, with its settings, keys and Send to Agent. Explain Commit and review notes copy a prompt for your agent instead.
 - **Sync:** Fetch, Pull, Push, Publish and background fetch.
 - **Changes edits:** staging, discard, line and hunk revert, conflict actions, review marks, and stash create, apply, pop and drop. Changes still lists the working tree, its diffs and the stashes.
 - **Merge, rebase and cherry-pick** Continue and Abort, and the merge check in Compare.
-- **Branch and worktree edits:** create, rename, delete, merge, rebase, remove and clean up. The top bar shows the branch; the worktree picker still switches worktrees.
+- **Branch and worktree edits:** create, rename, delete, merge, rebase, remove and clean up. The top bar's checkout menu (above) still switches worktrees and branches.
 - **History edits:** rewrite, cherry-pick, revert, reset, undo commit, drag to reorder, bisect, reflog and stacked branches. Reading history, Compare, Explain Commit and Find Risks stay.
 - **Settings → Terminal and Git**, and the commit identity and signing prompts.
 

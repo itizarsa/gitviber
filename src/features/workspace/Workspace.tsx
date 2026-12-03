@@ -378,7 +378,7 @@ export function Workspace({ root, main, recent, onOpenRepo, onAddFolder, onForge
 
   return (
     <div className="flex h-full flex-col">
-      <TopBar repo={repo} onOpenRepo={onOpenRepo} />
+      <TopBar repo={repo} root={root} main={main} onOpenRepo={onOpenRepo} />
       <div className={cn("relative flex min-h-0 flex-1", s.sidebarSide === "right" && "flex-row-reverse")}>
         <RepoList
           root={root}

@@ -1,7 +1,6 @@
 import { isComparePoint, type Selection, selectionKey } from "./selection";
 import { isRecord, putRecent, readJson } from "../storage";
 import { isNote, type ReviewNote } from "../review/notes";
-import { type HueChoice, isHueChoice } from "../git/worktrees";
 
 /** What a worktree's window looked like, so reopening the app picks up where it was. */
 interface WorkspaceSnapshot {
@@ -15,7 +14,6 @@ interface WorkspaceSnapshot {
 const KEY = "gitviber.workspaces";
 const EDITS_KEY = "gitviber.fileEdits";
 const NOTES_KEY = "gitviber.reviewNotes";
-const COLORS_KEY = "gitviber.worktreeColors";
 // Agent worktrees come and go; keep only the most recently used.
 const MAX = 30;
 
@@ -83,13 +81,4 @@ export function loadNotes(root: string): ReviewNote[] {
 /** False when storage is full: the notes then live only until the app quits. */
 export function saveNotes(root: string, notes: ReviewNote[]) {
   return put(NOTES_KEY, root, notes.length ? notes : null);
-}
-
-/** The colors picked for worktrees, by path (lib/git/worktreeColors); the rest take their name's. */
-export function loadWorktreeColors(): Record<string, HueChoice> {
-  return Object.fromEntries(Object.entries(all(COLORS_KEY)).filter((e): e is [string, HueChoice] => isHueChoice(e[1])));
-}
-
-export function saveWorktreeColor(path: string, choice: HueChoice) {
-  put(COLORS_KEY, path, choice);
 }
