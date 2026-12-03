@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useListFilter } from "@/components/ListFilter";
 import { Windowed } from "@/components/Windowed";
-import type { FileChange, RepoStatus } from "@/lib/api";
+import type { Commit, FileChange, RepoStatus } from "@/lib/api";
 import { focusPanel } from "@/lib/ui/panels";
 import { rangeOf, toggled } from "@/lib/ui/pick";
 import { lastInputWasKey } from "@/lib/ui/pointer";
@@ -9,12 +9,10 @@ import { isMenuKey, moveTarget, openRowMenu, pageOf } from "@/lib/ui/useListNav"
 import { matchesCommand } from "@/lib/commands/keybindings";
 import { type Selection, selectionKey } from "@/lib/repo/selection";
 import { rowInPlace } from "@/lib/repo/leaving";
-import { StashList, useStashes } from "./StashList";
 import { SubmoduleList, useSubmodules } from "./SubmoduleList";
 import { type Change, changeList, filtered, sumLines } from "./changeList";
 import { ChangeRowMenu, FolderRowMenu } from "./ChangeRowMenu";
-import { AllCaughtUp, closedRepos, collapsedSections, FolderRow, NestedRow, RepoHeader, ReviewSummary, Row, Section, SectionBtn, SubSection, toggleRepo } from "./ChangeRows";
-import { byRepo } from "./nestedGroups";
+import { collapsedSections, FolderRow, NestedRow, NothingChanged, ReviewSummary, Row, Section, SectionBtn } from "./ChangeRows";
 import { changesView, closedFolders, folderKey, type Item, itemsOf, type Mtimes, ordered, toggleFolder } from "./changesView";
 import { foldersOf } from "@/lib/ui/pathTree";
 import { primaryKey } from "@/lib/platform";
@@ -33,6 +31,10 @@ interface Props {
   onShowHistory: (path: string) => void;
   /** The files' modified times, while sorting by them. */
   mtimes: Mtimes | null;
+  /** For the empty state: the repo's name, its last commit, and the way to the other views. */
+  repoName: string;
+  lastCommit: Commit | null;
+  onShowView: (view: "explorer" | "history") => void;
 }
 
 // Row and NestedRow are h-[26px].
@@ -40,7 +42,7 @@ const ROW_HEIGHT = 26;
 
 const SECTION_OF: Record<Change["kind"], string> = { conflict: "Conflicts", staged: "Staged", unstaged: "Changes" };
 
-export function ChangesPanel({ status: full, activeKey, onOpen, onHover, onRevealInExplorer, onShowHistory, mtimes }: Props) {
+export function ChangesPanel({ status: full, activeKey, onOpen, onHover, onRevealInExplorer, onShowHistory, mtimes, repoName, lastCommit, onShowView }: Props) {
   const filter = useListFilter("git", "Filter changed files");
   const filtering = !!filter.needle;
   const view = changesView.use();
@@ -51,12 +53,6 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, onRevea
     // filter.matches follows the needle.
     [full, filter.needle, view, mtimes],
   );
-  // The open repo's lists, then each nested repo's that has changes (RepoStatus.repos). Until one
-  // has some, the panel is as it always was: just the open repo's, with no header.
-  const groups = useMemo(() => byRepo(status), [status]);
-  const own = groups[0];
-  const closedNested = closedRepos.use();
-  const repoKey = (path: string) => `${full.root}/${path}`;
   const all = changeList(status);
   const index = new Map(all.map((c, i) => [selectionKey(c), i]));
   const firstOfPath = new Map<string, Change>();
@@ -66,17 +62,13 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, onRevea
   const active = activeKey === null ? undefined : all[index.get(activeKey) ?? -1];
 
   // The rows each list shows: its files, or in the tree view its folders and the files of open ones.
-  const listedGroups = useMemo(() => {
+  const listed = useMemo(() => {
     const of = (kind: Change["kind"], list: FileChange[]) => itemsOf(kind, list, view, mtimes, closed);
-    return groups.map((g) => ({ repo: g.repo, conflict: of("conflict", g.conflicted), staged: of("staged", g.staged), unstaged: of("unstaged", g.unstaged) }));
-  }, [groups, view, mtimes, closed]);
-  const listed = listedGroups[0];
+    return { conflict: of("conflict", status.conflicted), staged: of("staged", status.staged), unstaged: of("unstaged", status.unstaged) };
+  }, [status, view, mtimes, closed]);
   const keyOf = (it: Item) => (it.type === "folder" ? it.key : selectionKey(it));
   // What ↑/↓ go along: the rows shown, but not nested repositories, which can't be picked.
-  // A closed nested repo's rows aren't on screen, so they're not on the way either.
-  const nav = listedGroups
-    .filter((g) => !g.repo || !closedNested.includes(repoKey(g.repo.path)))
-    .flatMap((g) => (["conflict", "staged", "unstaged"] as const).flatMap((kind) => g[kind].filter((it) => it.type === "folder" || !it.file.nested)));
+  const nav = (["conflict", "staged", "unstaged"] as const).flatMap((kind) => listed[kind].filter((it) => it.type === "folder" || !it.file.nested));
   const navKeys = nav.map(keyOf);
   const navIndex = new Map(navKeys.map((k, i) => [k, i]));
   const shownFiles = navKeys.flatMap((k) => (index.has(k) ? [all[index.get(k)!]] : []));
@@ -122,7 +114,6 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, onRevea
     onOpen(c);
   };
 
-  const stashes = useStashes(full);
   const submodules = useSubmodules(full);
 
   const total = changeList(full);
@@ -314,81 +305,34 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, onRevea
     );
   };
 
-  const conflicts = own.conflicted.length > 0 && (
+  const conflicts = status.conflicted.length > 0 && (
     <Section
       title="Conflicts"
-      count={own.conflicted.length}
+      count={status.conflicted.length}
       tone="text-conflict"
     >
       {rowsOf(listed.conflict, "Conflicts")}
     </Section>
   );
-  const staged = own.staged.length > 0 && (
+  const staged = status.staged.length > 0 && (
     <Section
       title="Staged"
-      count={own.staged.length}
+      count={status.staged.length}
       action={<SectionBtn onClick={() => onOpen({ kind: "changes", list: "staged" }, true)}>Open All</SectionBtn>}
     >
       {rowsOf(listed.staged, "Staged")}
     </Section>
   );
-  const changes = own.unstaged.length > 0 && (
+  const changes = status.unstaged.length > 0 && (
     <Section
       title="Changes"
-      count={own.unstaged.length}
+      count={status.unstaged.length}
       action={<SectionBtn onClick={() => onOpen({ kind: "changes", list: "unstaged" }, true)}>Open All</SectionBtn>}
     >
       {rowsOf(listed.unstaged, "Changes")}
     </Section>
   );
-  // Each nested repo with changes: its header, which closes it, then its lists, whose actions
-  // run in it (the paths carry its folder; crate::nested routes them).
-  const nestedSections = listedGroups.slice(1).flatMap((g, i): [string, ReactNode][] => {
-    const lists = groups[i + 1];
-    const repo = g.repo!;
-    const count = lists.conflicted.length + lists.staged.length + lists.unstaged.length;
-    if (!count) return [];
-    const key = repoKey(repo.path);
-    const open = !closedNested.includes(key);
-    return [
-      [
-        `repo:${key}`,
-        <div key={key}>
-          <RepoHeader name={repo.path} repo={repo} count={count} open={open} onToggle={() => toggleRepo(key)} />
-          {open && (
-            <div className="py-0.5">
-              {lists.conflicted.length > 0 && (
-                <SubSection title="Conflicts" count={lists.conflicted.length} tone="text-conflict">
-                  {rowsOf(g.conflict, `${repo.path} conflicts`)}
-                </SubSection>
-              )}
-              {lists.staged.length > 0 && (
-                <SubSection title="Staged" count={lists.staged.length}>
-                  {rowsOf(g.staged, `${repo.path} staged`)}
-                </SubSection>
-              )}
-              {lists.unstaged.length > 0 && (
-                <SubSection title="Changes" count={lists.unstaged.length}>
-                  {rowsOf(g.unstaged, `${repo.path} changes`)}
-                </SubSection>
-              )}
-            </div>
-          )}
-        </div>,
-      ],
-    ];
-  });
-  // With nested repos listed, the open repo's lists get a header too, so it's clear whose they are.
-  const ownCount = own.conflicted.length + own.staged.length + own.unstaged.length;
-  const ownHeader = nestedSections.length > 0 && ownCount > 0 && (
-    <RepoHeader name={full.root.split(/[\\/]/).filter(Boolean).pop() ?? full.root} repo={{ branch: full.branch, ahead: full.ahead, behind: full.behind, upstreamGone: full.upstreamGone }} count={ownCount} />
-  );
   const reviewNotes = useNotes().length > 0 && <ReviewNotes changes={all} onOpen={onOpen} />;
-  const stashList = (stashes.length > 0 || total.length > 0) && (
-    <Section title="Stashes" count={stashes.length}>
-      <StashList stashes={stashes} activeKey={activeKey} onOpen={onOpen} onHover={onHover} />
-    </Section>
-  );
   const submoduleList = submodules.length > 0 && (
     <Section title="Submodules" count={submodules.length}>
       <SubmoduleList submodules={submodules} />
@@ -396,13 +340,10 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, onRevea
   );
   // In the list or, closed, below it: RepoPanes' way, so a closed section stays out of the way.
   const sections = ([
-    ["Repo", ownHeader],
     ["Conflicts", conflicts],
     ["Staged", staged],
     ["Changes", changes],
-    ...nestedSections,
     ["Review Notes", reviewNotes],
-    ["Stashes", stashList],
     ["Submodules", submoduleList],
   ] as [string, ReactNode][]).filter(([, s]) => s);
   const collapsed = collapsedSections.use();
@@ -420,7 +361,7 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, onRevea
         // The empty space below the rows lets go of the selection, like Finder.
         onClick={(e) => e.target === e.currentTarget && setPicked(null)}
         className="min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-2 outline-none">
-        {!all.length && !status.unstaged.length && (filter.needle ? <div className="px-4 py-6 text-center text-[12px] text-subtle">No changed files match.</div> : <AllCaughtUp />)}
+        {!all.length && !status.unstaged.length && (filter.needle ? <div className="px-4 py-6 text-center text-[12px] text-subtle">No changed files match.</div> : <NothingChanged repo={repoName} branch={full.branch} commit={lastCommit} onShowView={onShowView} />)}
         {sections.filter(([t]) => !collapsed.includes(t)).map(([t, s]) => <Fragment key={t}>{s}</Fragment>)}
       </div>
       {sections.some(([t]) => collapsed.includes(t)) && (

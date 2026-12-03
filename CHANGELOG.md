@@ -6,7 +6,19 @@ on GitHub are its section below.
 
 ## [Unreleased]
 
+### Added
+
+- **Folders and their repos in the sidebar.** The repo tiles are now a list of rows. Each added folder is a section: a repo folder (a home repo whose `.gitignore` leaves out the projects inside it) is a row with its nested repos under it; a plain folder is a heading over the repos found in it, three levels deep. Each row shows the branch of the checkout it opens, `+N more` when its other worktrees have changes, and its changed-file count. Clicking a row opens the repo in the checkout it was last shown in.
+- **A Stashes tab**, with its count, listing stashes to read.
+
+### Changed
+
+- **Add Folder** (⌘O) replaces Open Repository and takes any folder, a repo or not.
+- **The sidebar's tabs are Explorer, Changes, History and Stashes.** Search opens with ⇧⌘F or ⌃2 instead of a tab. A clean repo's Changes says nothing changed, names its last commit and links to Explorer and History.
+
 ### Removed
+
+- **Nested repos' changes in Changes**, from 0.5.0: each nested repo is a row of its own now.
 
 - **The built-in terminal**, with its settings, keys and Send to Agent. Explain Commit and review notes copy a prompt for your agent instead.
 - **Sync:** Fetch, Pull, Push, Publish and background fetch.

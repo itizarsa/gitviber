@@ -1,5 +1,5 @@
 use crate::state::{blocking, AppState, Res};
-use crate::{fs, git, shell, watch};
+use crate::{folders, fs, git, shell, watch};
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 
@@ -110,4 +110,35 @@ pub async fn reveal_project(path: String) -> Res<()> {
 #[tauri::command]
 pub async fn trust_folder(path: String) -> Res<()> {
     blocking(move || git::trust_folder(Path::new(&path))).await
+}
+
+/// The sidebar's folders: each added folder and the repos in it.
+#[tauri::command]
+pub async fn folders(paths: Vec<String>) -> Res<Vec<folders::Folder>> {
+    blocking(move || {
+        Ok(std::thread::scope(|s| {
+            let jobs: Vec<_> = paths
+                .iter()
+                .map(|p| s.spawn(move || git::reading(|| folders::folder(Path::new(p)))))
+                .collect();
+            jobs.into_iter().filter_map(|j| j.join().ok()).collect()
+        }))
+    })
+    .await
+}
+
+/// Each repo's checkouts with their change counts, for the sidebar's rows and the top bar's
+/// checkout menu; None for a path git can't read (moved, not a repo any more).
+#[tauri::command]
+pub async fn repo_checkouts(paths: Vec<String>) -> Res<Vec<Option<folders::RepoCheckouts>>> {
+    blocking(move || {
+        Ok(std::thread::scope(|s| {
+            let jobs: Vec<_> = paths
+                .iter()
+                .map(|p| s.spawn(move || git::reading(|| folders::checkouts(Path::new(p)).ok())))
+                .collect();
+            jobs.into_iter().map(|j| j.join().ok().flatten()).collect()
+        }))
+    })
+    .await
 }

@@ -59,22 +59,23 @@ export function App() {
   shown.current = opened?.root ?? null;
 
   /**
-   * `replacing`: a saved project whose folder moved; this repo takes its place in the list. Its root
-   * once open; false: it failed; undefined: nothing to do (no folder picked, or a later open took over).
+   * Opens a checkout in the window. `remember`: add its repo to the folders list (one opened from
+   * outside, or a moved folder found again); a row of the list, or a checkout picked in the top bar,
+   * is already there. `replacing`: a saved folder that moved; this repo takes its place. Its root
+   * once open; false: it failed; undefined: a later open took over.
    */
-  const openRepo = useCallback(async (path?: string, quiet = false, replacing?: string): Promise<string | false | undefined> => {
-    const target = path ?? (await open({ directory: true, title: "Open a git repository" }));
-    if (typeof target !== "string") return;
+  const openRepo = useCallback(async (target: string, quiet = false, remember = false, replacing?: string): Promise<string | false | undefined> => {
     const { turn, latest } = opens.run(() => api.openRepo(target));
     try {
       const repo = await turn;
       if (!repo) return;
-      // Projects are keyed by the main worktree; its other worktrees are reached from the top bar.
-      // An older entry saved under this worktree's path, or the moved folder, turns into its project.
-      setRepoOrder([...new Set(recentRepos().map((p) => (p === repo.root || p === replacing ? repo.main : p)))]);
-      rememberRepo(repo.main);
+      if (remember) {
+        // Repos are listed by their main folder; an entry saved under this worktree's path, or the moved folder, turns into it.
+        setRepoOrder([...new Set(recentRepos().map((p) => (p === repo.root || p === replacing ? repo.main : p)))]);
+        rememberRepo(repo.main);
+        setRecent(recentRepos());
+      }
       setLastRepo(repo.root);
-      setRecent(recentRepos());
       setOpened(repo);
       return repo.root;
     } catch (e) {
@@ -84,10 +85,33 @@ export function App() {
         toast("info", `${folderName(target)} isn't in a git repository`);
         return false;
       }
-      gitFailed("Could not open repository", e, { "safe-directory": [{ label: "Trust this folder", run: () => void api.trustFolder(target).then(() => openRepo(target, quiet, replacing), failed("Could not trust the folder")) }] });
+      gitFailed("Could not open repository", e, { "safe-directory": [{ label: "Trust this folder", run: () => void api.trustFolder(target).then(() => openRepo(target, quiet, remember, replacing), failed("Could not trust the folder")) }] });
       return false;
     }
   }, [opens]);
+
+  /** A listed folder: the repo it is, else the first repo found in it. */
+  const openFolder = useCallback(async (path: string) => {
+    const [f] = await api.folders([path]).catch(() => []);
+    const target = f?.repo ? path : f?.repos[0];
+    if (target) return openRepo(target);
+    toast("info", f?.exists === false ? `${folderName(path)} no longer exists` : `No git repositories in ${folderName(path)}`);
+    return false;
+  }, [openRepo]);
+
+  /** Adds a folder to the list, a repo or one holding repos, and opens it (or its first repo). */
+  const addFolder = useCallback(async () => {
+    const target = await open({ directory: true, title: "Add a folder" });
+    if (typeof target !== "string") return;
+    if (!recentRepos().includes(target)) {
+      rememberRepo(target);
+      setRecent(recentRepos());
+    }
+    const [f] = await api.folders([target]).catch(() => []);
+    if (f?.repo) return openRepo(target, false, true);
+    if (f?.repos[0]) return openRepo(f.repos[0]);
+    toast("info", `No git repositories in ${folderName(target)}`, "It stays in the list; repos cloned into it show up there.");
+  }, [openRepo]);
 
   // The last path opened from outside wins (opened.rs); a file shows once its repository is open.
   const openAsked = useCallback(async () => {
@@ -95,7 +119,7 @@ export function App() {
     for (const path of missing) toast("error", "No such file or folder", path);
     const asked = targets.at(-1);
     if (!asked) return false;
-    const root = await openRepo(asked.folder);
+    const root = await openRepo(asked.folder, false, true);
     if (root && asked.file) openTargetIn(root, { path: asked.file, line: asked.line ?? undefined, column: asked.column ?? undefined });
     if (root && targets.length > 1) toast("info", `Opened ${folderName(asked.file ?? asked.folder)}`, `The last of the ${targets.length} given: one opens at a time.`);
     return root !== false;
@@ -112,9 +136,10 @@ export function App() {
       if (await openAsked()) return;
       // Not false: it opened, or something opened meanwhile took over.
       if (last && (await openRepo(last, true)) !== false) return;
-      if (fallback) await openRepo(fallback, true);
+      // A plain folder (not a repo itself) opens its first repo.
+      if (fallback && (await openRepo(fallback, true)) === false) await openFolder(fallback);
     })().finally(() => setBooting(false));
-  }, [openRepo, openAsked]);
+  }, [openRepo, openFolder, openAsked]);
 
   // The open worktree was deleted from outside (an agent done with it, `git worktree remove`):
   // its project takes its place, as at launch.
@@ -150,7 +175,7 @@ export function App() {
     };
   }, [openAsked]);
 
-  const onOpen = useCallback((p?: string) => openRepo(p), [openRepo]);
+  const onOpen = useCallback((p: string) => openRepo(p), [openRepo]);
   const onReorder = useCallback((list: string[]) => {
     setRepoOrder(list);
     setRecent(list);
@@ -158,7 +183,7 @@ export function App() {
   const onLocate = useCallback(
     async (p: string) => {
       const target = await open({ directory: true, title: `Locate ${folderName(p)}` });
-      if (typeof target === "string") await openRepo(target, false, p);
+      if (typeof target === "string") await openRepo(target, false, true, p);
     },
     [openRepo],
   );
@@ -171,11 +196,11 @@ export function App() {
     setRepoOrder(opened ? [opened.main] : []);
     setRecent(recentRepos());
   }, [opened]);
-  useRecentMenu(recent, onOpen, onClearRecent);
+  useRecentMenu(recent, openFolder, onClearRecent);
 
   // App-wide commands, so they also work on the welcome screen.
   useCommands({
-    "file.openRepo": () => onOpen(),
+    "file.openRepo": () => void addFolder(),
     "workbench.openSettings": () => openSettings(),
     "workbench.showCommands": showCommands,
     "help.shortcuts": () => openSettings("shortcuts"),
@@ -188,12 +213,12 @@ export function App() {
   return (
     <TooltipProvider>
       {opened ? (
-        <WorkspaceBoundary key={opened.root} onOpenRepo={onOpen}>
-          <Workspace root={opened.root} main={opened.main} recent={recent} onOpenRepo={onOpen} onForgetRepo={onForget} onLocateRepo={onLocate} onRepoGone={onRepoGone} />
+        <WorkspaceBoundary key={opened.root} onAddFolder={addFolder}>
+          <Workspace root={opened.root} main={opened.main} recent={recent} onOpenRepo={onOpen} onAddFolder={addFolder} onForgetRepo={onForget} onLocateRepo={onLocate} onRepoGone={onRepoGone} />
         </WorkspaceBoundary>
       ) : (
         !booting &&
-        (git && noGit ? <NeedsGit info={git} onRecheck={recheckGit} /> : <Welcome recent={recent} onOpenRepo={onOpen} onForgetRepo={onForget} onReorderRepos={onReorder} onLocateRepo={onLocate} />)
+        (git && noGit ? <NeedsGit info={git} onRecheck={recheckGit} /> : <Welcome recent={recent} onOpenRepo={(p) => void (p ? openFolder(p) : addFolder())} onForgetRepo={onForget} onReorderRepos={onReorder} onLocateRepo={onLocate} />)
       )}
       <SettingsDialog />
       <AboutDialog />
@@ -206,7 +231,7 @@ export function App() {
 }
 
 /** Without this, a render error anywhere in the workspace unmounts the app and leaves a black window. */
-function WorkspaceBoundary({ children, onOpenRepo }: { children: ReactNode; onOpenRepo: () => void }) {
+function WorkspaceBoundary({ children, onAddFolder }: { children: ReactNode; onAddFolder: () => void }) {
   return (
     <ErrorBoundary
       fallback={(e, componentStack) => (
@@ -218,8 +243,8 @@ function WorkspaceBoundary({ children, onOpenRepo }: { children: ReactNode; onOp
           </pre>
           <div className="flex gap-2">
             <Button onClick={() => location.reload()}>Reload</Button>
-            <Button variant="secondary" onClick={() => onOpenRepo()}>
-              Open another repository…
+            <Button variant="secondary" onClick={() => onAddFolder()}>
+              Add a folder…
             </Button>
           </div>
         </div>

@@ -18,18 +18,6 @@ export interface FileChange {
   submodule: string | null;
   /** Untracked entry that is another repository's root (never one of this repo's worktrees). */
   nested: Nested | null;
-  /** The nested repository the file is in, by its folder; `path` starts with it (RepoStatus.repos). */
-  repo?: string;
-}
-
-/** A nested repository with changes, its files in the open repo's lists under its folder. */
-export interface NestedRepo {
-  /** Its folder under the open repo. */
-  path: string;
-  branch: string | null;
-  upstreamGone: boolean;
-  ahead: number;
-  behind: number;
 }
 
 export interface Nested {
@@ -66,6 +54,33 @@ export interface Opened {
     column: number | null;
   }[];
   missing: string[];
+}
+
+/** A folder the sidebar lists (folders.rs): a repo itself, or a plain folder, with the repos inside. */
+export interface Folder {
+  path: string;
+  exists: boolean;
+  /** The folder is a repo's checkout (a home repo, or a repo added on its own). */
+  repo: boolean;
+  /** Absolute paths of the repos inside it, sorted. */
+  repos: string[];
+}
+
+/** One checkout of a repo: its main folder or a linked worktree. */
+export interface Checkout {
+  path: string;
+  branch: string | null;
+  head: string | null;
+  main: boolean;
+  /** Changed files, as Changes counts them; null when git couldn't say. */
+  changes: number | null;
+}
+
+/** Every checkout of a repo on disk, main folder first. */
+export interface RepoCheckouts {
+  /** The main folder: the repo's identity, whichever checkout was asked about. */
+  main: string;
+  checkouts: Checkout[];
 }
 
 export interface OpenedRepo {
@@ -114,8 +129,6 @@ export interface RepoStatus {
   operation: Operation | null;
   /** Set while git has left a message for the next commit (a squash merge, `cherry-pick -n`), which commitTemplate returns; changes with it. */
   preparedMessage: string | null;
-  /** Nested repositories with changes, in path order; their files are in the lists above. */
-  repos: NestedRepo[];
   /** origin's page on GitHub (null: not there); undefined with `origin`. */
   webUrl?: string | null;
 }

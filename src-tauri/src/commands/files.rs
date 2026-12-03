@@ -1,28 +1,6 @@
 use crate::state::{blocking, in_repo, AppState, Res};
 use crate::{clipboard, definitions, fs, git, grep, open_in};
-use std::path::PathBuf;
 use tauri::State;
-
-/// The repo a diff of `path` reads and its paths there: a nested repo's file's own for the
-/// working tree and index kinds (crate::nested), this repo for history.
-fn diff_repo(
-    state: &State<'_, AppState>,
-    kind: &str,
-    path: String,
-    old_path: Option<String>,
-) -> Res<(PathBuf, String, Option<String>)> {
-    let root = crate::state::repo(state)?;
-    if !crate::nested::routes(kind) {
-        return Ok((root, path, old_path));
-    }
-    let (dir, inner) = state.nested.one(&root, &path);
-    if dir == root {
-        return Ok((root, path, old_path));
-    }
-    let repos = state.nested.of(&root);
-    let old = old_path.map(|o| crate::nested::same_repo(&root, &repos, &dir, &o));
-    Ok((dir, inner, old))
-}
 
 #[tauri::command]
 pub async fn diff_pair(
@@ -34,9 +12,7 @@ pub async fn diff_pair(
     base: Option<String>,
     whitespace: Option<String>,
 ) -> Res<git::DiffPair> {
-    let (dir, path, old_path) = diff_repo(&state, &kind, path, old_path)?;
-    blocking(move || {
-        let r = dir.as_path();
+    in_repo(&state, move |r| {
         git::diff_pair(
             r,
             &kind,
@@ -66,9 +42,7 @@ pub async fn media(
     base: Option<String>,
     original: bool,
 ) -> Res<tauri::ipc::Response> {
-    let (dir, path, old_path) = diff_repo(&state, &kind, path, old_path)?;
-    let bytes = blocking(move || {
-        let r = dir.as_path();
+    let bytes = in_repo(&state, move |r| {
         git::media(
             r,
             &kind,
@@ -95,9 +69,7 @@ pub async fn media_file(
     base: Option<String>,
     original: bool,
 ) -> Res<String> {
-    let (dir, path, old_path) = diff_repo(&state, &kind, path, old_path)?;
-    blocking(move || {
-        let r = dir.as_path();
+    in_repo(&state, move |r| {
         let side = if original {
             old_path.as_deref().unwrap_or(&path)
         } else {

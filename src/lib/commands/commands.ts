@@ -14,7 +14,7 @@ export const COMMANDS = [
   { id: "workbench.openSettings", title: "Open Settings", category: "General", keys: ["cmd+,"] },
   // Holding ⌘ alone shows it too (ShortcutOverlay).
   { id: "workbench.shortcutOverlay", title: "Show Shortcut Overlay", category: "General", keys: ["cmd+/"] },
-  { id: "file.openRepo", title: "Open Repository", category: "General", keys: ["cmd+o"] },
+  { id: "file.openRepo", title: "Add Folder", category: "General", keys: ["cmd+o"] },
   { id: "window.reload", title: "Reload Window", category: "General", keys: ["shift+cmd+r"] },
   // The file watcher refreshes on its own; this is for changes it can't see.
   { id: "repo.refresh", title: "Refresh", category: "General", keys: [] },
@@ -26,11 +26,12 @@ export const COMMANDS = [
   // The app last picked under "Open in"; the list of apps until there is one.
   { id: "file.openIn", title: "Open in External App", category: "General", keys: ["shift+cmd+o"] },
   // ⌘1–⌘9 pick tabs, as in browsers. Listed before the tabs, so a user who bound ⌘1 here keeps it.
-  // In the sidebar's tab order: Explorer, Search, Changes, History.
+  // Explorer, Search, Changes, History, Stashes; Search isn't a tab, but keeps ⌃2.
   { id: "view.explorer", title: "Show Explorer", category: "View", keys: ["ctrl+1"] },
   { id: "view.search", title: "Show Search", category: "View", keys: ["ctrl+2"] },
   { id: "view.changes", title: "Focus Changes", category: "View", keys: ["ctrl+3"] },
   { id: "view.history", title: "Focus History", category: "View", keys: ["ctrl+4"] },
+  { id: "view.stashes", title: "Show Stashes", category: "View", keys: ["ctrl+5"] },
   // ⌘F is Find, which searches the history list too while focus is there.
   { id: "history.search", title: "Search History", category: "View", keys: ["alt+cmd+f"] },
   { id: "view.toggleSidebar", title: "Toggle Sidebar", category: "View", keys: ["cmd+b"] },

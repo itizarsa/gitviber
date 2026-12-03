@@ -28,7 +28,7 @@ export function Welcome({
           </div>
         </div>
         <Button size="lg" className="mt-6 w-full justify-start" onClick={() => onOpenRepo()}>
-          <FolderOpen /> Open repository
+          <FolderOpen /> Add folder
           <span className="ml-auto font-mono text-[11px] opacity-70">{openKey}</span>
         </Button>
         {recent.length > 0 && (

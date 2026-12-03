@@ -31,15 +31,8 @@ pub(crate) fn classify(root: &Path, path: &Path) -> Option<Kind> {
     if let Ok(inside) = rel.strip_prefix(".git") {
         return git_file(inside, true).then_some(Kind::Git);
     }
-    if rel.components().any(|c| c.as_os_str() == "node_modules") || in_linked_worktree(root, path) {
+    if rel.components().any(|c| c.as_os_str() == "node_modules") || in_nested_repo(root, path) {
         return None;
-    }
-    // A nested repo's changes are listed with this one's (crate::nested): its files and what
-    // moves its index or HEAD count, as this repo's own do.
-    if let Some(dir) = nested_root(root, path) {
-        if let Ok(inside) = path.strip_prefix(dir.join(".git")) {
-            return git_file(inside, true).then_some(Kind::Git);
-        }
     }
     Some(Kind::Worktree)
 }
@@ -70,39 +63,31 @@ pub(crate) fn git_file(rel: &Path, own: bool) -> bool {
 /// Agents work in worktrees under the repo (.claude/worktrees/*); their writes and git
 /// churn would otherwise refresh this window nonstop. Git shows such a folder as one
 /// untracked entry, and creating or removing it is still an event on the folder itself.
-fn in_linked_worktree(root: &Path, path: &Path) -> bool {
-    below(root, path).any(is_linked_worktree)
-}
-
-/// The nearest folder above `path` (below `root`) that is a repository of its own: a nested
-/// repo, whose `.git` is a dir.
-pub(crate) fn nested_root<'a>(root: &'a Path, path: &'a Path) -> Option<&'a Path> {
-    below(root, path).find(|dir| dir.join(".git").is_dir())
-}
-
-/// The folders above `path`, up to and not including `root`.
-fn below<'a>(root: &'a Path, path: &'a Path) -> impl Iterator<Item = &'a Path> {
+fn in_nested_repo(root: &Path, path: &Path) -> bool {
     path.ancestors()
         .skip(1)
-        .take_while(move |dir| *dir != root && dir.starts_with(root))
+        .take_while(|dir| *dir != root && dir.starts_with(root))
+        .any(is_untracked_repo_root)
 }
 
-/// A linked worktree's `.git` is a file pointing at `<repo>/.git/worktrees/<name>`. A
-/// submodule's points into `.git/modules/`: it is part of this repo, and edits in it are ours
-/// to show.
-fn is_linked_worktree(dir: &Path) -> bool {
-    std::fs::read_to_string(dir.join(".git"))
-        .ok()
-        .is_some_and(|s| {
-            s.strip_prefix("gitdir:")
-                .and_then(|d| {
-                    Path::new(d.trim())
-                        .parent()?
-                        .file_name()
-                        .map(|n| n == "worktrees")
-                })
-                .unwrap_or(false)
-        })
+/// A nested repo has a `.git` dir, a linked worktree a `.git` file pointing at
+/// `<repo>/.git/worktrees/<name>`. A submodule's points into `.git/modules/`: it is part of
+/// this repo, and edits in it are ours to show.
+fn is_untracked_repo_root(dir: &Path) -> bool {
+    let git = dir.join(".git");
+    if git.is_dir() {
+        return true;
+    }
+    std::fs::read_to_string(&git).ok().is_some_and(|s| {
+        s.strip_prefix("gitdir:")
+            .and_then(|d| {
+                Path::new(d.trim())
+                    .parent()?
+                    .file_name()
+                    .map(|n| n == "worktrees")
+            })
+            .unwrap_or(false)
+    })
 }
 
 /// Git dirs that live outside the worktree (linked worktrees: `.git` is a file and HEAD/index
@@ -147,22 +132,6 @@ impl ExternalGitDirs {
 /// Worktree paths that count: not ignored by .gitignore. Build output (`target/`, `dist/`)
 /// is written about every second during a build, and each event would cost a full status
 /// refresh and a re-highlight of the open diff. Tracked files never count as ignored.
-/// `not_ignored` with each path asked of the repo it's in: a nested repo's own .gitignore
-/// says what counts there, as the open repo's may ignore the whole folder.
-pub(crate) fn any_counts(root: &Path, paths: &HashSet<PathBuf>) -> bool {
-    let mut by_repo: Vec<(PathBuf, HashSet<PathBuf>)> = vec![];
-    for p in paths {
-        let dir = nested_root(root, p).unwrap_or(root).to_path_buf();
-        match by_repo.iter_mut().find(|(d, _)| *d == dir) {
-            Some((_, set)) => {
-                set.insert(p.clone());
-            }
-            None => by_repo.push((dir, HashSet::from([p.clone()]))),
-        }
-    }
-    by_repo.iter().any(|(dir, set)| not_ignored(dir, set))
-}
-
 pub(crate) fn not_ignored(root: &Path, paths: &HashSet<PathBuf>) -> bool {
     let rels: Vec<String> = paths
         .iter()
@@ -282,7 +251,7 @@ pub fn start(app: AppHandle, root: PathBuf) -> Result<RecommendedWatcher, String
             change.worktree = if change.git {
                 !touched.is_empty()
             } else {
-                any_counts(&root, &touched)
+                not_ignored(&root, &touched)
             };
             if change.worktree || change.git {
                 let _ = app.emit("repo-changed", change);

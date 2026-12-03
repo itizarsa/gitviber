@@ -24,6 +24,9 @@ import { cn } from "@/lib/utils";
 import { revealPath } from "@/lib/app/openIn";
 import { windowTitle } from "@/lib/app/windowTitle";
 import { ChangesPanel } from "@/features/changes/ChangesPanel";
+import { StashesPanel, useStashes } from "@/features/changes/StashList";
+import { refreshRepo, rememberCheckout } from "@/lib/repo/foldersStore";
+import { folderName } from "@/lib/path";
 import { changeList } from "@/features/changes/changeList";
 import { changesView, ordered } from "@/features/changes/changesView";
 import { ChangesViewMenu } from "@/features/changes/ChangesViewMenu";
@@ -36,7 +39,7 @@ import { selectedText } from "@/features/viewer/activeEditor";
 import { StatusBar } from "./StatusBar";
 import { useTabs } from "./useTabs";
 import { ListTabButton, PanelHeader } from "./PanelHeader";
-import { RepoRail } from "./RepoRail";
+import { RepoList } from "./RepoList";
 import { headerWidth } from "./headerWidth";
 import { SearchView } from "@/features/explorer/SearchView";
 import { TopBar } from "@/features/topbar/TopBar";
@@ -47,10 +50,11 @@ import { openEdits } from "@/lib/editor/edits";
 import { openNotes, useNoteCheck } from "@/lib/review/noteStore";
 import { copyNotes, pendingNotes } from "@/features/review/ReviewNotes";
 
-// The sidebar's views, in its tab order. Changes and History are the git panel; Explorer and Search the explorer.
-const VIEWS = ["explorer", "search", "changes", "history"] as const;
+// The sidebar's views: its tabs, and Search, shown only while open (⇧⌘F). Changes, History and
+// Stashes are the git panel; Explorer and Search the explorer.
+const VIEWS = ["explorer", "search", "changes", "history", "stashes"] as const;
 type View = (typeof VIEWS)[number];
-const panelOf = (v: View): Panel => (v === "changes" || v === "history" ? "git" : "explorer");
+const panelOf = (v: View): Panel => (v === "explorer" || v === "search" ? "explorer" : "git");
 // The sidebar: its size until the user sets it, and its bounds.
 const SIDES = { side: { base: 340, min: 260, max: "45", collapsible: true } };
 const VIEWER_MIN = 360;
@@ -60,7 +64,9 @@ interface Props {
   /** The main worktree; differs from root when a linked worktree is open. */
   main: string;
   recent: string[];
-  onOpenRepo: (path?: string) => Promise<unknown>;
+  /** Opens a checkout in this window. */
+  onOpenRepo: (path: string) => Promise<unknown>;
+  onAddFolder: () => void;
   onForgetRepo: (path: string) => void;
   onLocateRepo: (path: string) => void;
   /** The repo's folder was deleted while open. */
@@ -89,7 +95,7 @@ function setWindowTitle(title: string) {
   }
 }
 
-export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLocateRepo, onRepoGone }: Props) {
+export function Workspace({ root, main, recent, onOpenRepo, onAddFolder, onForgetRepo, onLocateRepo, onRepoGone }: Props) {
   useFreshCaches(root);
   const repo = useRepo(root, () => onRepoGone({ root, main }));
   const { status } = repo;
@@ -97,6 +103,15 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
   useEffect(() => setWindowTitle(title), [title]);
   useEffect(() => () => setWindowTitle(windowTitle(null, null, null)), []);
   const s = useSettings();
+  // Clicking the repo's row later opens this checkout again.
+  useEffect(() => rememberCheckout(main, root), [main, root]);
+  // The sidebar's counts for this repo's checkouts follow its status, a second behind at most.
+  useEffect(() => {
+    if (!repo.revision) return;
+    const t = setTimeout(() => void refreshRepo(main), 1000);
+    return () => clearTimeout(t);
+  }, [main, repo.revision]);
+  const stashes = useStashes(status);
   const [saved] = useState(() => loadWorkspace(root));
   const [view, setView] = useState<View>(() => VIEWS.find((t) => t === saved?.listTab) ?? "changes");
   // Here, not in History: the search outlives a switch to another list.
@@ -279,6 +294,7 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
     "view.search": () => askSearch(""),
     "view.changes": () => showView("changes"),
     "view.history": () => showView("history"),
+    "view.stashes": () => showView("stashes"),
     "history.search": () => {
       setView("history");
       sidebars.expand("side");
@@ -358,13 +374,13 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
   useEffect(() => () => setLinkHost(null), []);
 
   const changeCount = uncommitted.length;
+  const repoName = folderName(main);
 
   return (
     <div className="flex h-full flex-col">
       <TopBar repo={repo} onOpenRepo={onOpenRepo} />
       <div className={cn("relative flex min-h-0 flex-1", s.sidebarSide === "right" && "flex-row-reverse")}>
-        <RepoRail
-          repo={repo}
+        <RepoList
           root={root}
           main={main}
           recent={recent}
@@ -372,6 +388,7 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
           sidebarOpen={sidebarOpen}
           onToggleSidebar={toggleSidebar}
           onOpenRepo={onOpenRepo}
+          onAddFolder={onAddFolder}
           onForgetRepo={onForgetRepo}
           onLocateRepo={onLocateRepo}
         />
@@ -389,15 +406,16 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
                       <ListTabButton active={view === "explorer"} onClick={() => setView("explorer")}>
                         Explorer
                       </ListTabButton>
-                      <ListTabButton active={view === "search"} onClick={() => askSearch("")}>
-                        Search
-                      </ListTabButton>
                       <ListTabButton active={view === "changes"} onClick={() => setView("changes")} count={changeCount}>
                         Changes
                       </ListTabButton>
                       <ListTabButton active={view === "history"} onClick={() => setView("history")}>
                         History
                       </ListTabButton>
+                      <ListTabButton active={view === "stashes"} onClick={() => setView("stashes")} count={stashes.length}>
+                        Stashes
+                      </ListTabButton>
+                      {view === "search" && <ListTabButton active onClick={() => askSearch("")}>Search</ListTabButton>}
                     </>
                   }
                 >
@@ -450,7 +468,23 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
                     )}
                     {seenTabs.has("changes") && status && (
                       <KeptPanel shown={view === "changes" && review === null}>
-                        <ChangesPanel status={status} activeKey={activeKey} onOpen={open} onHover={prefetch} onRevealInExplorer={revealInExplorer} onShowHistory={(path) => showHistory(path, true)} mtimes={mtimes} />
+                        <ChangesPanel
+                          status={status}
+                          activeKey={activeKey}
+                          onOpen={open}
+                          onHover={prefetch}
+                          onRevealInExplorer={revealInExplorer}
+                          onShowHistory={(path) => showHistory(path, true)}
+                          mtimes={mtimes}
+                          repoName={repoName}
+                          lastCommit={repo.commits[0] ?? null}
+                          onShowView={setView}
+                        />
+                      </KeptPanel>
+                    )}
+                    {seenTabs.has("stashes") && (
+                      <KeptPanel shown={view === "stashes"}>
+                        <StashesPanel stashes={stashes} repoName={repoName} branch={status?.branch ?? null} activeKey={activeKey} onOpen={open} onHover={prefetch} />
                       </KeptPanel>
                     )}
                     {seenTabs.has("history") && (

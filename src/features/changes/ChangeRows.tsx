@@ -1,7 +1,7 @@
 import { Check, ChevronDown, ChevronRight, FolderGit2, GitMerge } from "lucide-react";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
-import type { FileChange, NestedRepo } from "@/lib/api";
+import type { Commit, FileChange } from "@/lib/api";
 import { type Selection, selectionKey } from "@/lib/repo/selection";
 import { cn } from "@/lib/utils";
 import { FileIcon, FolderIcon } from "@/components/FileIcon";
@@ -36,63 +36,6 @@ export function Section({ title, count, tone, action, pinned, children }: { titl
         <div className={cn("ml-auto flex gap-0.5", !pinned && "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100")}>{action}</div>
       </div>
       {open && <div className="py-0.5">{children}</div>}
-    </div>
-  );
-}
-
-// Closed nested repos in Changes, by their absolute path: kept across restarts, as closed sections are.
-const CLOSED_REPOS_KEY = "gitviber.changes-repos.closed";
-export const closedRepos = createStore(stringList(readJson<unknown>(CLOSED_REPOS_KEY, [])));
-export function toggleRepo(key: string) {
-  const now = closedRepos.get();
-  const next = now.includes(key) ? now.filter((k) => k !== key) : [...now, key];
-  closedRepos.set(next);
-  writeJson(CLOSED_REPOS_KEY, next);
-}
-
-/** Where a repo's branch is: "main ↑1 ↓2", "main (gone)". */
-function branchOf(repo: Pick<NestedRepo, "branch" | "ahead" | "behind" | "upstreamGone">) {
-  const parts = [repo.branch ?? "detached"];
-  if (repo.upstreamGone) parts.push("(gone)");
-  if (repo.ahead) parts.push(`↑${repo.ahead}`);
-  if (repo.behind) parts.push(`↓${repo.behind}`);
-  return parts.join(" ");
-}
-
-/**
- * A repo's header in Changes, shown once nested repos have changes: the open repo's (no
- * `onToggle`, it never closes) and each nested one's.
- */
-export function RepoHeader({ name, repo, count, open, onToggle }: { name: string; repo: Pick<NestedRepo, "branch" | "ahead" | "behind" | "upstreamGone">; count: number; open?: boolean; onToggle?: () => void }) {
-  const body = (
-    <>
-      {onToggle ? <ChevronDown className={cn("size-3 shrink-0 transition-transform", !open && "-rotate-90")} /> : <span className="size-3 shrink-0" />}
-      <FolderGit2 className="size-3.5 shrink-0 text-subtle" />
-      <span className="truncate font-medium text-foreground">{name}</span>
-      <span className="truncate font-mono text-[10.5px] text-subtle">{branchOf(repo)}</span>
-      <span className="ml-auto shrink-0 rounded-full bg-elevated px-1.5 font-mono text-[10.5px] leading-4 text-muted-foreground">{count}</span>
-    </>
-  );
-  const cls = "flex h-7 w-full min-w-0 items-center gap-1.5 border-b border-border bg-elevated/40 pr-2 pl-2 text-left text-[11.5px] text-muted-foreground";
-  return onToggle ? (
-    <button className={cn(cls, "outline-none hover:text-foreground focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-inset")} aria-expanded={open} onClick={onToggle}>
-      {body}
-    </button>
-  ) : (
-    <div className={cls}>{body}</div>
-  );
-}
-
-/** A list inside a nested repo's section: a small heading with its count and actions, then its rows. */
-export function SubSection({ title, count, tone, action, children }: { title: string; count: number; tone?: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <div>
-      <div className="group flex h-6 items-center gap-1 pr-1.5 pl-6">
-        <span className={cn("text-[10px] font-semibold tracking-[0.08em] text-subtle uppercase", tone)}>{title}</span>
-        <span className="ml-1 font-mono text-[10.5px] text-muted-foreground">{count}</span>
-        <div className="ml-auto flex gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">{action}</div>
-      </div>
-      {children}
     </div>
   );
 }
@@ -312,12 +255,33 @@ export function NestedRow({ file, depth, label }: { file: FileChange; depth?: nu
   );
 }
 
-export function AllCaughtUp() {
+/** A clean checkout's Changes: it matches its last commit; the files and history are a click away. */
+export function NothingChanged({ repo, branch, commit, onShowView }: { repo: string; branch: string | null; commit: Commit | null; onShowView: (view: "explorer" | "history") => void }) {
+  const link = "text-foreground underline decoration-border-strong underline-offset-2 hover:decoration-foreground";
   return (
     <div className="flex flex-col items-center gap-1.5 px-6 pt-20 text-center">
       <Check className="mb-1 size-6 text-border-strong" />
-      <div className="text-[12.5px] text-muted-foreground">Working tree clean</div>
-      <div className="text-[11.5px] leading-relaxed text-subtle">Anything your agent writes shows up here instantly.</div>
+      <div className="text-[12.5px] text-muted-foreground">Nothing changed</div>
+      <div className="text-[11.5px] leading-relaxed text-subtle">
+        {repo}
+        {branch && <> on <span className="font-mono">{branch}</span></>} matches its last commit
+        {commit ? (
+          <>
+            , <span className="font-mono">{commit.shortSha}</span> “{commit.subject}”.
+          </>
+        ) : (
+          "."
+        )}
+        <br />
+        <button className={link} onClick={() => onShowView("explorer")}>
+          Browse files
+        </button>{" "}
+        or{" "}
+        <button className={link} onClick={() => onShowView("history")}>
+          read history
+        </button>
+        .
+      </div>
     </div>
   );
 }

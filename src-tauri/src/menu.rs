@@ -100,7 +100,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let file = submenu(
         "File",
         &[
-            &b.command("file.openRepo", "Open Repository…")?,
+            &b.command("file.openRepo", "Add Folder…")?,
             &recent,
             &sep()?,
             &b.command("workbench.quickOpen", "Open File…")?,
@@ -143,6 +143,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             &b.command("view.search", "Search")?,
             &b.command("view.changes", "Changes")?,
             &b.command("view.history", "History")?,
+            &b.command("view.stashes", "Stashes")?,
             &b.command("review.branch", "Review Branch Against Base")?,
             &b.command("history.search", "Search History")?,
             &sep()?,

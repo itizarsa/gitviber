@@ -7,7 +7,7 @@ import { WorktreePicker } from "@/features/worktrees/WorktreePicker";
 
 interface Props {
   repo: RepoData;
-  onOpenRepo: (path?: string) => Promise<unknown>;
+  onOpenRepo: (path: string) => Promise<unknown>;
 }
 
 /** titlebar.rs emits "fullscreen" as each full-screen transition starts. */

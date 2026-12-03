@@ -11,8 +11,34 @@ import { RelativeTime } from "@/components/RelativeTime";
 import { useAsyncValue } from "@/hooks/useAsyncValue";
 
 /** The stash list, reread whenever status is: `git stash list` is one cheap reflog walk. */
-export function useStashes(status: RepoStatus) {
-  return useAsyncValue(api.stashes, [status], []);
+export function useStashes(status: RepoStatus | null) {
+  return useAsyncValue(status && api.stashes, [status], []);
+}
+
+/** The Stashes tab: the list to read, or a word on where stashes come from when there are none. */
+export function StashesPanel({ repoName, branch, ...props }: Props & { repoName: string; branch: string | null }) {
+  if (!props.stashes.length)
+    return (
+      <div className="flex flex-col items-center gap-1.5 px-6 pt-20 text-center">
+        <Archive className="mb-1 size-6 text-border-strong" />
+        <div className="text-[12.5px] text-muted-foreground">No stashes</div>
+        <div className="text-[11.5px] leading-relaxed text-subtle">
+          Stashes made in {repoName}
+          {branch && (
+            <>
+              {" "}
+              on <span className="font-mono">{branch}</span>
+            </>
+          )}{" "}
+          show up here to read.
+        </div>
+      </div>
+    );
+  return (
+    <div className="h-full overflow-x-hidden overflow-y-auto py-0.5">
+      <StashList {...props} />
+    </div>
+  );
 }
 
 /** "On main: message" → message and branch; "WIP on main: abc123 subject" keeps its subject. */

@@ -4,8 +4,7 @@ use tauri::State;
 
 #[tauri::command]
 pub async fn status(state: State<'_, AppState>) -> Res<git::RepoStatus> {
-    let nested = state.nested.clone();
-    read_repo(&state, move |r| crate::nested::status(r, &nested.of(r))).await
+    read_repo(&state, git::status).await
 }
 
 #[tauri::command]

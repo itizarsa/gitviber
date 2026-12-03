@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { About, Blame, Branch, Commit, CommitDetails, Comparison, Definition, DefinitionRequest, DiffKind, DiffPair, Entry, FileChange, FileText, GitInfo, GraphRefs, GuideAgent, Guided, GuideTarget, LogFilter, OpenInApp, Opened, OpenedRepo, ProjectInfo, RepoStatus, SearchQuery, SearchResult, Stash, StashFiles, SuggestKind, Whitespace, Worktree, WorktreeState } from "./types";
+import type { About, Blame, Branch, Commit, CommitDetails, Comparison, Definition, DefinitionRequest, DiffKind, DiffPair, Entry, FileChange, Folder, FileText, GitInfo, GraphRefs, GuideAgent, Guided, GuideTarget, LogFilter, OpenInApp, Opened, OpenedRepo, ProjectInfo, RepoCheckouts, RepoStatus, SearchQuery, SearchResult, Stash, StashFiles, SuggestKind, Whitespace, Worktree, WorktreeState } from "./types";
 
 /** Commits per history page: every list asks for this many, and a full page means there may be more. */
 export const LOG_PAGE = 200;
@@ -124,6 +124,10 @@ export const api = {
   /** Any saved project's folder, not just the open repo's. */
   revealProject: (path: string) => invoke<void>("reveal_project", { path }),
   projectInfo: (paths: string[]) => invoke<ProjectInfo[]>("project_info", { paths }),
+  /** Each added folder and the repos in it, for the sidebar. */
+  folders: (paths: string[]) => invoke<Folder[]>("folders", { paths }),
+  /** Each repo's checkouts and their change counts; null for one git can't read. */
+  repoCheckouts: (paths: string[]) => invoke<(RepoCheckouts | null)[]>("repo_checkouts", { paths }),
   folderBranch: (path: string) => invoke<string | null>("folder_branch", { path }),
   /** Adds the repository git refuses at `path` for its owner to the global safe.directory: the folder git's error names, only while git refuses it. */
   trustFolder: (path: string) => invoke<void>("trust_folder", { path }),

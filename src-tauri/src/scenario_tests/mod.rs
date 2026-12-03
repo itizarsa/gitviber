@@ -6,7 +6,6 @@ mod compare;
 mod compare_edges;
 mod content;
 mod history;
-mod nested;
 // A `sh` recorder stands in for the editor.
 mod open_in;
 mod review;

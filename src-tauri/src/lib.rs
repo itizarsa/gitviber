@@ -12,6 +12,7 @@ pub mod dev_bundle;
 mod diff;
 mod display;
 mod errors;
+mod folders;
 mod fs;
 mod git;
 mod grep;
@@ -19,7 +20,6 @@ mod launch;
 mod lfs;
 mod menu;
 mod navigation;
-mod nested;
 mod objc;
 mod open_in;
 mod opened;
@@ -156,6 +156,8 @@ pub fn run() {
             commands::repo::folder_branch,
             commands::repo::reveal_project,
             commands::repo::trust_folder,
+            commands::repo::folders,
+            commands::repo::repo_checkouts,
             commands::changes::status,
             commands::changes::branch_review,
             commands::changes::suggest_guide,

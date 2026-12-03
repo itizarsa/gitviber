@@ -2,7 +2,7 @@
 
 use crate::{git, suggest};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use tauri::State;
 
 #[derive(Default)]
@@ -12,8 +12,6 @@ pub(crate) struct AppState {
     /// `git --version`, checked once; the page asks again after the user installs git.
     pub(crate) git: Mutex<Option<git::GitInfo>>,
     pub(crate) suggest: suggest::Suggester,
-    /// The open repo's nested repos, found again now and then (crate::nested).
-    pub(crate) nested: Arc<crate::nested::Repos>,
 }
 
 pub(crate) type Res<T> = Result<T, String>;
