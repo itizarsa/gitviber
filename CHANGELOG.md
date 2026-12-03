@@ -6,6 +6,8 @@ on GitHub are its section below.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-03
+
 ### Added
 
 - **Folders and their repos in the sidebar.** The repo tiles are now a list of rows. Each added folder is a section: a repo folder (a home repo whose `.gitignore` leaves out the projects inside it) is a row with its nested repos under it; a plain folder is a heading over the repos found in it, three levels deep. Each row shows the branch of the checkout it opens, `+N more` when its other worktrees have changes, and its changed-file count. Clicking a row opens the repo in the checkout it was last shown in.
@@ -22,7 +24,6 @@ on GitHub are its section below.
 
 - **Nested repos' changes in Changes**, from 0.5.0: each nested repo is a row of its own now.
 - **The worktree picker and worktree colors**: the checkout menu replaces them.
-
 - **The built-in terminal**, with its settings, keys and Send to Agent. Explain Commit and review notes copy a prompt for your agent instead.
 - **Sync:** Fetch, Pull, Push, Publish and background fetch.
 - **Changes edits:** staging, discard, line and hunk revert, conflict actions, review marks, and stash create, apply, pop and drop. Changes still lists the working tree, its diffs and the stashes.
@@ -726,7 +727,8 @@ with `.deb`, `.rpm` and AppImage builds for Linux.
   repository from the welcome screen.
 - Help → Show Logs and Copy Diagnostics for bug reports. No telemetry.
 
-[Unreleased]: https://github.com/itizarsa/gitviber/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/itizarsa/gitviber/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/itizarsa/gitviber/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/itizarsa/gitviber/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/itizarsa/gitviber/compare/v0.3.9...v0.4.0
 [0.3.9]: https://github.com/itizarsa/gitviber/compare/v0.3.8...v0.3.9

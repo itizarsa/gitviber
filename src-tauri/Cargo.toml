@@ -1,6 +1,6 @@
 [package]
 name = "gitviber"
-version = "0.5.0"
+version = "0.6.0"
 description = "A desktop git client for reviewing what your coding agents wrote."
 edition = "2021"
 authors = ["Emircan Sahin"]
