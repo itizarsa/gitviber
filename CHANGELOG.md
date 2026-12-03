@@ -6,6 +6,17 @@ on GitHub are its section below.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
+### Added
+
+- **Quick open finds files in nested repos.** A repo whose `.gitignore` leaves out the repos inside it (a home folder of projects) still lists their files in ⌘P, each with its own ignore rules and a badge naming its repo.
+- **Hide from quick open.** Settings → Editor lists folder and file names ⌘P skips, `node_modules`, `target`, `dist` and other build and dependency folders by default.
+
+### Removed
+
+- **Guided Review of changes and branches.** Explain Commit stays, with Find Risks and Send to Agent; its settings page is now called Explain Commit.
+
 ## [0.3.9] - 2026-10-27
 
 ### Fixed
@@ -684,7 +695,9 @@ with `.deb`, `.rpm` and AppImage builds for Linux.
   repository from the welcome screen.
 - Help → Show Logs and Copy Diagnostics for bug reports. No telemetry.
 
-[Unreleased]: https://github.com/itizarsa/gitviber/compare/v0.3.8...HEAD
+[Unreleased]: https://github.com/itizarsa/gitviber/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/itizarsa/gitviber/compare/v0.3.9...v0.4.0
+[0.3.9]: https://github.com/itizarsa/gitviber/compare/v0.3.8...v0.3.9
 [0.3.8]: https://github.com/itizarsa/gitviber/compare/v0.3.7...v0.3.8
 [0.3.7]: https://github.com/itizarsa/gitviber/compare/v0.3.6...v0.3.7
 [0.3.6]: https://github.com/itizarsa/gitviber/compare/v0.3.5...v0.3.6
