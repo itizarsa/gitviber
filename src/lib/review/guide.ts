@@ -2,7 +2,7 @@ import { isRecord } from "../storage.ts";
 import { clip, exampleOf, jsonOf, languageName, records, text, whole } from "./answer.ts";
 
 /**
- * Guided reviews: the user's agent CLI explains a commit or a branch as ordered sections, the
+ * Explanations: the user's agent CLI explains a commit, or a run of commits, as ordered sections, the
  * way a reviewer should read it (suggest.rs runs it, as for commit messages). Pure, so the
  * parser runs under node:test.
  */

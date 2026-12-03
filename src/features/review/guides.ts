@@ -32,15 +32,12 @@ const isRun = (v: unknown): v is SavedRun =>
   typeof v.head === "string" &&
   typeof v.program === "string" &&
   typeof v.at === "number" &&
-  (v.stamp === undefined || typeof v.stamp === "string") &&
   (v.details === undefined || (Array.isArray(v.details) && v.details.every((d) => typeof d === "string")));
 
-/** Where a guide, and its risks, are kept: per worktree, then per commit or run of commits, its uncommitted changes, or per branch (`branch`: HEAD's, null detached) and base. */
-export function guideId(root: string, sel: GuideSelection, branch: string | null) {
+/** Where a guide, and its risks, are kept: per worktree, then per commit or run of commits. */
+export function guideId(root: string, sel: GuideSelection) {
   if (sel.of === "commit") return `${root}\0${sel.commit.sha}`;
-  if (sel.of === "commits") return `${root}\0${sel.oldest.sha}..${sel.newest.sha}`;
-  if (sel.of === "changes") return `${root}\0changes`;
-  return `${root}\0${branch ?? "HEAD"}\0${sel.base}`;
+  return `${root}\0${sel.oldest.sha}..${sel.newest.sha}`;
 }
 
 /**
@@ -57,9 +54,7 @@ function guideAgent(command: string, lean: boolean, schema: object): GuideAgent 
 
 function guideTarget(sel: GuideSelection): GuideTarget {
   if (sel.of === "commit") return { of: "commit", sha: sel.commit.sha };
-  if (sel.of === "commits") return { of: "commits", oldest: sel.oldest.sha, newest: sel.newest.sha };
-  if (sel.of === "branch") return { of: "branch", base: sel.base };
-  return { of: "changes" };
+  return { of: "commits", oldest: sel.oldest.sha, newest: sel.newest.sha };
 }
 
 /** A run on its way, stopped before it was written, or why it failed. */
@@ -125,7 +120,7 @@ function keptRuns<T extends SavedRun>(k: RunKind<T>) {
     return { saved, run: runs.use()[id] ?? null };
   };
 
-  /** Asks the Guided Review agent about `sel` in `style`, kept under `id` once it lands. */
+  /** Asks the Explain Commit agent about `sel` in `style`, kept under `id` once it lands. */
   const generate = async (id: string, sel: GuideSelection, style: GuideStyle = "technical") => {
     const settings = getSettings();
     const { command, models, efforts } = reviewAgent(settings);
@@ -183,7 +178,7 @@ const guides = keptRuns<SavedGuide>({
   max: 12,
   maxSize: 64 * 1024,
   kind: "guide",
-  noun: "guided review",
+  noun: "explanation",
   schema: GUIDE_SCHEMA,
   prompt: guidePrompt,
   isSaved: (v): v is SavedGuide => isRun(v) && "done" in v && Array.isArray(v.done) && v.done.every(Number.isInteger),
@@ -214,7 +209,7 @@ export const cancelRisks = risks.cancel;
 
 /** Opens `sel`'s tab, asking for its guide when there's none yet: the menu or button clicked is the ask. */
 export function openGuide(sel: GuideSelection, status: RepoStatus | null, onOpen: (s: Selection, pin?: boolean) => void) {
-  const id = guideId(status?.root ?? "", sel, status?.branch ?? null);
+  const id = guideId(status?.root ?? "", sel);
   if (!guides.load(id) && !guides.running(id)) void guides.generate(id, sel);
   onOpen(sel, true);
 }

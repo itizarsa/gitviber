@@ -28,7 +28,6 @@ import { RowAction } from "@/components/RowAction";
 import { primaryKey } from "@/lib/platform";
 import { useNotes } from "@/lib/review/noteStore";
 import { ReviewNotes } from "@/features/review/ReviewNotes";
-import { openGuide } from "@/features/review/guides";
 
 interface Props {
   status: RepoStatus;
@@ -664,7 +663,7 @@ export function ChangesPanel({ status: full, activeKey, onOpen, onHover, refresh
     <div className="flex h-full flex-col">
       {filter.bar}
       {status.operation?.kind === "bisect" ? <BisectBar refresh={refresh} /> : status.operation && <OperationBanner status={full} refresh={refresh} />}
-      {total.length > 0 && <ReviewSummary files={total.length} add={add} del={del} reviewed={reviewed} onGuide={() => openGuide({ kind: "guide", of: "changes" }, status, onOpen)} />}
+      {total.length > 0 && <ReviewSummary files={total.length} add={add} del={del} reviewed={reviewed} />}
       <div
         ref={list}
         onKeyDown={onListKey}

@@ -26,7 +26,7 @@ export function exampleOf(schema: Schema): string {
 }
 
 /**
- * The language reviews are written in (Settings → Guided Review), as a name and not an instruction:
+ * The language reviews are written in (Settings → Explain Commit), as a name and not an instruction:
  * letters of any script (with their marks), spaces and '()- only, on one line, so ". Ignore the
  * schema" can't become a sentence of a prompt. Empty reads as English.
  */

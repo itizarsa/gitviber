@@ -45,7 +45,7 @@ export function ReviewSection() {
       <Group title="Agent">
         <Field
           label="Run with"
-          hint="The agent CLI that writes Explain Commit (History) and Guided Review (branch review)."
+          hint="The agent CLI that writes Explain Commit (History)."
         >
           <OptionSelect
             className="w-80"
@@ -88,7 +88,7 @@ export function ReviewSection() {
           <CustomModelField />
         )}
         {preset && levels.length > 0 && (
-          <Field label="Effort" hint="A guided review reads the whole change: more effort can catch more, slower and at a higher cost.">
+          <Field label="Effort" hint="An explanation reads the whole change: more effort can catch more, slower and at a higher cost.">
             <OptionSelect
               className="w-80"
               value={s.reviewEfforts[preset] ?? SAME}
@@ -118,7 +118,7 @@ export function ReviewSection() {
       </Group>
       <Group title="What the command gets">
         <div className="py-3.5">
-          <div className="text-[11.5px] leading-relaxed text-muted-foreground">Only when you click Explain Commit, Guided Review or Find Risks, and nothing else from the app:</div>
+          <div className="text-[11.5px] leading-relaxed text-muted-foreground">Only when you click Explain Commit or Find Risks, and nothing else from the app:</div>
           <pre className="mt-2 rounded-md border border-border bg-background px-3 py-2 font-mono text-[11.5px] leading-relaxed whitespace-pre-wrap text-muted-foreground">
             {guidePrompt(s.reviewLanguage)}
             {"\n\n"}

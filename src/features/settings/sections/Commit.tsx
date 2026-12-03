@@ -121,7 +121,7 @@ function EffortField({ preset }: { preset: Preset }) {
   );
 }
 
-/** The agent CLI Explain Commit and Guided Review run; Guided Review can give them a command of their own. */
+/** The agent CLI Explain Commit runs; Settings → Explain Commit can give it a command of its own. */
 export function CommitSection() {
   const s = useSettings();
   const preset = presetOf(s.suggestCommand);
@@ -129,7 +129,7 @@ export function CommitSection() {
     <Group title="Agent CLI">
       <Field
         label="Command"
-        hint="Your own agent CLI, which Explain Commit and Guided Review run. It runs in the repository's folder, directly, not through a shell; the prompt and the diff arrive on stdin, or put {prompt} in the command to pass the prompt as an argument. If it isn't found, give its full path (`which claude` in Terminal prints it). GitViber sends nothing itself and keeps no keys."
+        hint="Your own agent CLI, which Explain Commit runs. It runs in the repository's folder, directly, not through a shell; the prompt and the diff arrive on stdin, or put {prompt} in the command to pass the prompt as an argument. If it isn't found, give its full path (`which claude` in Terminal prints it). GitViber sends nothing itself and keeps no keys."
       >
         <CommandPicker command={s.suggestCommand} onChange={(suggestCommand) => updateSettings({ suggestCommand })} />
       </Field>
@@ -142,7 +142,7 @@ export function CommitSection() {
               {leanFlags(preset, false) && (
                 <>
                   {" "}
-                  Every run also gets <code className="font-mono text-foreground">{leanFlags(preset, false)}</code> (a guided review <code className="font-mono text-foreground">--tools Read,Grep,Glob</code>, to read
+                  Every run also gets <code className="font-mono text-foreground">{leanFlags(preset, false)}</code> (an explanation <code className="font-mono text-foreground">--tools Read,Grep,Glob</code>, to read
                   the patch): no MCP servers, skills, saved session or tools beyond reading files, so it starts and answers faster.
                 </>
               )}

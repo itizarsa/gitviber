@@ -26,7 +26,7 @@ const CLAUDE_MODELS = ["opus", "sonnet", "haiku"];
 
 /**
  * The model to ask with, each kind of ask (`review`) remembering its own last one, not a
- * setting: Settings → Guided Review's model until one's picked. Only for Claude Code, the one agent
+ * setting: Settings → Explain Commit's model until one's picked. Only for Claude Code, the one agent
  * that starts with the question in hand; null elsewhere.
  */
 export function useAskModel(kind: AskKind): { picker: ModelPick | null; model: string | undefined } {

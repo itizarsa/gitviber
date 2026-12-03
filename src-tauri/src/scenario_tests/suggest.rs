@@ -3,7 +3,7 @@
 use super::*;
 
 #[test]
-fn guide_gets_a_commit_or_the_branch_and_names_the_range() {
+fn guide_gets_a_commit_and_names_the_range() {
     use crate::suggest::{self, Agent, Target};
     use std::sync::atomic::AtomicBool;
     let sb = Sandbox::new("suggest-guide");
@@ -44,30 +44,6 @@ fn guide_gets_a_commit_or_the_branch_and_names_the_range() {
         g.text
     );
     assert!(go(Target::Commit { sha: "HEAD".into() }).is_err());
-
-    // The branch: its commits and their diff, not uncommitted work; the range read comes back.
-    fs::write(r.join("b.txt"), "local\n").unwrap();
-    let g = go(Target::Branch {
-        base: "refs/heads/main".into(),
-    })
-    .unwrap();
-    assert!(
-        g.text
-            .contains("\n\nCommits, oldest first:\n- Add b\n- Change a\n\nChanged files (2):\n"),
-        "{}",
-        g.text
-    );
-    assert!(
-        g.text.contains("+bee") && g.text.contains("+two") && !g.text.contains("local"),
-        "{}",
-        g.text
-    );
-    assert_eq!((g.base, g.head), (root.clone(), sha("HEAD")));
-    let err = go(Target::Branch {
-        base: "refs/heads/feat".into(),
-    })
-    .unwrap_err();
-    assert!(err.contains("no commits"), "{err}");
 }
 
 #[test]

@@ -1,20 +1,18 @@
 import { Baby, Bug, CodeXml, LoaderCircle, RotateCw, Sparkles, Square, TriangleAlert } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { PageFind } from "@/components/FindBox";
 import { Button } from "@/components/ui/button";
-import { api, type RepoStatus } from "@/lib/api";
+import type { RepoStatus } from "@/lib/api";
 import { relativeTime } from "@/lib/format";
 import { programOf, reviewAgent } from "@/lib/git/suggest";
 import { type ChangesSelection, type GuideSelection, type Selection, selectionKey } from "@/lib/repo/selection";
 import { type Category, type GuideSection, type GuideStyle, matchPath, parseGuide, partCounts, placeFiles, sideOf } from "@/lib/review/guide";
 import { Tip } from "@/components/ui/tooltip";
-import { EMPTY_TREE } from "@/lib/git/refs";
 import { type HandoffAbout, isCheckedOut } from "@/lib/review/handoff";
 import { parseRisks, type Risk } from "@/lib/review/risks";
 import { useSettings } from "@/lib/settings";
 import { cn } from "@/lib/utils";
-import type { BranchChange } from "@/features/changes/BranchReview";
 import { Mermaid } from "@/features/viewer/markdown/Mermaid";
 import { type Annotations, type ListFile, useStackedFiles } from "@/features/viewer/StackedFiles";
 import { useFixedFiles } from "@/features/viewer/fixedFiles";
@@ -30,7 +28,7 @@ import { GuideFiles } from "./GuideFiles";
 import { GuideDanger, GuideRollout, GuideSketch, GuideStats, GuideUnknowns } from "./GuideSketch";
 import { GuideMarkdown, Notice, SectionRow } from "./GuideSection";
 
-// No files to read before a branch's guide says which range it read: a list useFixedFiles leaves be.
+// No files to read before a guide says which range it read: a list useFixedFiles leaves be.
 const NO_FILES: ChangesSelection = { kind: "changes", list: "unstaged" };
 const OTHER: GuideSection = { title: "Other changes", category: "other", summary: "In no section of the guide.", files: [], check: "", risk: "", was: "", now: "", importance: "medium", fileNotes: [], lineNotes: [] };
 // The category each guide shows, and whether only its high importance sections, by guide id, until GitViber quits.
@@ -44,8 +42,6 @@ const filters = new Map<string, Filter>();
 interface Props {
   sel: GuideSelection;
   status: RepoStatus | null;
-  /** The branch review's files as last loaded; null while there's none. */
-  branchRows: BranchChange[] | null;
   revision: number;
   viewed: (sel: Selection) => boolean;
   toggleViewed: (sel: Selection) => void;
@@ -53,30 +49,20 @@ interface Props {
 }
 
 /**
- * A commit or branch explained by the user's agent CLI, kept once written: an overview and a
+ * A commit, or a run of commits, explained by the user's agent CLI, kept once written: an overview and a
  * diagram of the changed parts, then a row a section in reading order, its prose beside its files'
  * diffs (a stacked diff, drawn only near the screen), each with a reviewed mark.
  */
-export function GuideView({ sel, status, branchRows, revision, viewed, toggleViewed, onOpen }: Props) {
+export function GuideView({ sel, status, revision, viewed, toggleViewed, onOpen }: Props) {
   const settings = useSettings();
   const program = programOf(reviewAgent(settings).command);
-  const branch = status?.branch ?? null;
   const root = status?.root ?? "";
-  const id = guideId(root, sel, branch);
+  const id = guideId(root, sel);
   const { saved, run } = useGuide(id);
   const guide = useMemo(() => (saved ? parseGuide(saved.text) : null), [saved]);
   const risksOf = useRisks(id);
   const risks = useMemo(() => (risksOf.saved ? parseRisks(risksOf.saved.text) : null), [risksOf.saved]);
-  const stamp = useChangesStamp(sel.of === "changes", revision);
-  // Whether what a run read is behind.
-  const movedFrom = (read: { head: string; stamp?: string }) => {
-    if (sel.of === "changes") return !!stamp && !!read.stamp && read.stamp !== stamp;
-    // status.head is HEAD's short id.
-    if (sel.of === "branch") return !!status?.head && !read.head.startsWith(status.head);
-    return false;
-  };
-  const moved = saved && movedFrom(saved);
-  const copy = guideCopy(sel, branch);
+  const copy = guideCopy(sel);
 
   // The files as Open All reads them: the commit's, or the range the guide read.
   const base = saved?.base;
@@ -87,12 +73,7 @@ export function GuideView({ sel, status, branchRows, revision, viewed, toggleVie
         ? NO_FILES
         : sel.of === "commit"
           ? { kind: "changes", list: "commit", commit: sel.commit }
-          : sel.of === "commits"
-            ? { kind: "changes", list: "range", range: { base, head, label: `${sel.oldest.shortSha}^..${sel.newest.shortSha}` } }
-            : sel.of === "changes"
-              ? // `head` is a snapshot's tree, which reads back as a commit's would.
-                { kind: "changes", list: "range", range: { base, head, label: "Uncommitted" } }
-              : { kind: "changes", list: "range", range: { base, head, label: `${sel.label}...${head.slice(0, 7)}` } },
+          : { kind: "changes", list: "range", range: { base, head, label: `${sel.oldest.shortSha}^..${sel.newest.shortSha}` } },
     [sel, base, head],
   );
   const fixed = useFixedFiles(changes);
@@ -147,21 +128,13 @@ export function GuideView({ sel, status, branchRows, revision, viewed, toggleVie
     setPicked(f);
   };
 
-  // Branch Review's own row for a file, while it reads the same commits and the file has no
-  // uncommitted change: the same diff, so one viewed mark for both. Other files keep this guide's.
-  const shared = useMemo(() => {
-    if (sel.of !== "branch" || !saved || !status?.head || moved) return new Map<string, BranchChange>();
-    const dirty = new Set([...status.staged, ...status.unstaged].map((f) => f.path));
-    return new Map((branchRows ?? []).filter((r) => r.base === saved.base && !dirty.has(r.file.path)).map((r) => [r.file.path, r]));
-  }, [sel.of, saved, status, moved, branchRows]);
-  const markOf = (f: ListFile) => shared.get(f.file.path) ?? f;
-  const isViewed = (f: ListFile) => viewed(markOf(f));
+  const isViewed = (f: ListFile) => viewed(f);
   const { scroller, block } = useStackedFiles({
     root,
     status,
     revision,
     viewed: isViewed,
-    toggleViewed: (f) => toggleViewed(markOf(f)),
+    toggleViewed,
     // A range's files take no notes, as in Open All; a commit's are marked as on it.
     notes: sel.of === "commit" && byPath.size ? { at: `commit ${sel.commit.shortSha}` } : null,
     onOpen,
@@ -184,15 +157,13 @@ export function GuideView({ sel, status, branchRows, revision, viewed, toggleVie
   const findingRisks = risksOf.run === "running";
   const find = () => void findRisks(id, sel);
   // What the agent is handed: the range a run read (the guide's, or the risks'), and the part asked about.
-  const askOf = (range: { base: string; head: string; stamp?: string }, about: HandoffAbout): Ask => ({
+  const askOf = (range: { base: string; head: string }, about: HandoffAbout): Ask => ({
     sel,
-    branch,
     base: range.base,
     head: range.head,
     guide,
     about,
-    checkedOut: isCheckedOut(sel, status?.head, range.head),
-    moved: movedFrom(range),
+    checkedOut: isCheckedOut(status?.head, range.head),
   });
   // A risk's file, where the guide shows its diff; else in a tab of its own.
   const goToRisk = (r: Risk) => {
@@ -218,8 +189,7 @@ export function GuideView({ sel, status, branchRows, revision, viewed, toggleVie
     <GuideRisks
       risks={risks}
       saved={found}
-      outdated={movedFrom(found)}
-      commit={sel.of === "changes" ? null : found.head}
+      commit={found.head}
       running={findingRisks}
       onFind={find}
       onGo={goToRisk}
@@ -284,29 +254,9 @@ export function GuideView({ sel, status, branchRows, revision, viewed, toggleVie
               <span>
                 <span className="font-mono">{sel.commit.shortSha}</span> by {sel.commit.authorName}, {relativeTime(sel.commit.timestamp)}
               </span>
-            ) : sel.of === "commits" ? (
-              <span>
-                {sel.count} commits, <span className="font-mono">{sel.oldest.shortSha}</span> to <span className="font-mono">{sel.newest.shortSha}</span>
-              </span>
-            ) : sel.of === "changes" ? (
-              <span>
-                Uncommitted changes{branch && <> on <span className="font-mono">{branch}</span></>}
-                {saved && (
-                  <>
-                    {" "}
-                    against <span className="font-mono">{saved.base === EMPTY_TREE ? "no commit yet" : saved.base.slice(0, 7)}</span>
-                  </>
-                )}
-              </span>
             ) : (
               <span>
-                <span className="font-mono">{branch ?? "HEAD"}</span> since <span className="font-mono">{sel.label}</span>
-                {saved && (
-                  <>
-                    {" "}
-                    at <span className="font-mono">{saved.head.slice(0, 7)}</span>
-                  </>
-                )}
+                {sel.count} commits, <span className="font-mono">{sel.oldest.shortSha}</span> to <span className="font-mono">{sel.newest.shortSha}</span>
               </span>
             )}
             {saved && (
@@ -321,7 +271,7 @@ export function GuideView({ sel, status, branchRows, revision, viewed, toggleVie
               </span>
             )}
             {byPath.size > 0 && (
-              <span title={sel.of === "branch" ? "Shared with Branch Review while it reads these same commits and the file has no uncommitted change; otherwise this review's own." : undefined}>
+              <span>
                 · <Count n={filesViewed} of={byPath.size} /> files viewed
               </span>
             )}
@@ -335,21 +285,10 @@ export function GuideView({ sel, status, branchRows, revision, viewed, toggleVie
             Asking {program} to explain {copy.what}. It can take a few minutes, and it goes on while you look at other tabs.
           </Notice>
         )}
-        {run === "stopped" && <Notice icon={<Square />}>Stopped before {program} was done{saved ? ": this is the guided review from before." : "."}</Notice>}
+        {run === "stopped" && <Notice icon={<Square />}>Stopped before {program} was done{saved ? ": this is the explanation from before." : "."}</Notice>}
         {typeof run === "object" && run && (
           <Notice role="alert" icon={<TriangleAlert />} className="text-destructive">
-            <span className="whitespace-pre-wrap">Couldn't write a guided review: {run.error}</span>
-          </Notice>
-        )}
-        {moved && !running && (
-          <Notice icon={<TriangleAlert />} className="text-modified">
-            {sel.of === "changes" ? (
-              "Outdated: the changes have moved since this review read them. Regenerate to review them as they are now."
-            ) : (
-              <>
-                Outdated: {branch ?? "HEAD"} has moved since this review read it at <span className="font-mono">{saved.head.slice(0, 7)}</span>. Regenerate to review where it is now.
-              </>
-            )}
+            <span className="whitespace-pre-wrap">Couldn't write an explanation: {run.error}</span>
           </Notice>
         )}
         {fixed.error && (
@@ -478,27 +417,6 @@ export function GuideView({ sel, status, branchRows, revision, viewed, toggleVie
       </div>
     </div>
   );
-}
-
-// After the repo changes: a burst of saves asks once.
-const STAMP_WAIT = 800;
-
-/**
- * The uncommitted changes' stamp now, asked again a moment after the repo changes; null while
- * unknown, or `on` is false. Not useAsyncValue: a burst of saves cancels the wait, and asks once.
- */
-function useChangesStamp(on: boolean, revision: number) {
-  const [stamp, setStamp] = useState<string | null>(null);
-  useEffect(() => {
-    if (!on) return setStamp(null);
-    let live = true;
-    const t = window.setTimeout(() => api.changesStamp().then((s) => live && setStamp(s), () => {}), STAMP_WAIT);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [on, revision]);
-  return stamp;
 }
 
 function Count({ n, of }: { n: number; of: number }) {

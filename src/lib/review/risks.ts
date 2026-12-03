@@ -45,7 +45,7 @@ export const RISKS_PROMPT = [
   `List only concrete problems the change brings in or leaves: wrong logic, unhandled edge cases (empty, null, zero, very large, concurrent), races, broken error handling, security holes, data loss, resource leaks, misuse of an API, and callers the change breaks. Never list style, naming, formatting, missing comments or tests, or a guess you can't tie to the code. Each risk names the changed file and, when it sits at one line, that line's number: side new for an added or unchanged line, old for a removed one. Order them most severe first, at most ${MAX_RISKS}; high only for security, data loss or a likely crash or wrong result, low for an unlikely corner. An empty list is the right answer for a change without real risks.`,
 ].join("\n\n");
 
-/** RISKS_PROMPT with the language the risks are written in (Settings → Guided Review). */
+/** RISKS_PROMPT with the language the risks are written in (Settings → Explain Commit). */
 export const risksPrompt = (language: string) =>
   `${RISKS_PROMPT}\n\nWrite the prose (title, why, check) in ${languageName(language)}; keep the JSON keys, the values picked from a list (severity, side), code, identifiers and paths as they are.`;
 

@@ -494,11 +494,11 @@ export interface AskPrompt {
 
 export type ResetMode = "soft" | "mixed" | "hard";
 
-/** Which suggestion a run is for: the commit box's message, the pull request dialog's, a guided review or its risks; each runs and cancels apart. */
+/** Which suggestion a run is for: a commit's explanation or its risks; each runs and cancels apart. */
 export type SuggestKind = "guide" | "risks";
 
-/** What a guided review is of: a commit, HEAD's branch since it left `base` (a full ref), a pull request's fetched commits, or the uncommitted changes. */
-export type GuideTarget = { of: "commit"; sha: string } | { of: "commits"; oldest: string; newest: string } | { of: "branch"; base: string } | { of: "changes" };
+/** What an explanation is of: a commit, or a run of commits. */
+export type GuideTarget = { of: "commit"; sha: string } | { of: "commits"; oldest: string; newest: string };
 
 /**
  * What a guide's command gets besides its line: `args` added as they are (no splitting), and the
@@ -509,13 +509,11 @@ export interface GuideAgent {
   reads: "claude" | "opencode" | null;
 }
 
-/** A guided review as the command printed it, and the range it read (`base..head`: a commit's parent and the commit, or the merge base and HEAD). */
+/** An explanation as the command printed it, and the range it read (`base..head`: the oldest commit's parent and the newest commit). */
 export interface Guided {
   text: string;
   base: string;
   head: string;
-  /** Uncommitted changes' stamp as they were read (api.changesStamp), to tell when they've moved. */
-  stamp?: string;
 }
 
 /** Two points compared (the Compare screen): the commit ids they name, and what lies between them. */

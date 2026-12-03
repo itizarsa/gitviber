@@ -14,7 +14,7 @@ const MAX_NAME: usize = 60;
 
 /// What starts the session: the review's program, model and effort when they're set.
 pub struct Handoff<'a> {
-    /// The Guided Review command (`claude -p`, maybe with a path): its program starts the session
+    /// The Explain Commit command (`claude -p`, maybe with a path): its program starts the session
     /// when it's Claude Code's, else plain `claude` does.
     pub command: &'a str,
     pub model: Option<&'a str>,

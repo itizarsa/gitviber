@@ -155,39 +155,6 @@ fn guide_of_2000_files_keeps_the_whole_file_list_it_promises() {
 }
 
 #[test]
-fn guide_of_a_branch_detached_empty_behind_or_without_its_base() {
-    let sb = Sandbox::new("guide-branch");
-    let r = sb.path("r");
-    init(&r);
-    write_commit(&r, "a.txt", "one\n", "root");
-    let base = rev(&r, "HEAD");
-    run(&r, &["switch", "-q", "-c", "feat/odd-name.v2"]).unwrap();
-    write_commit(&r, "b.txt", "bee\n", "Add b");
-    let branch = |b: &str| Target::Branch { base: b.into() };
-
-    // Detached at the branch's tip: the same commits and range.
-    run(&r, &["switch", "-q", "--detach", "HEAD"]).unwrap();
-    let g = guide(&r, "cat", branch("refs/heads/main")).unwrap();
-    assert!(g.text.contains("- Add b") && g.text.contains("+bee"));
-    assert_eq!((g.base, g.head), (base.clone(), rev(&r, "HEAD")));
-
-    // Behind its base: nothing of its own.
-    run(&r, &["switch", "-q", "main"]).unwrap();
-    write_commit(&r, "c.txt", "sea\n", "Main moves");
-    run(&r, &["switch", "-q", "--detach", &base]).unwrap();
-    let err = guide(&r, "cat", branch("refs/heads/main")).unwrap_err();
-    assert!(err.contains("no commits"), "{err}");
-
-    // The base deleted, or not a full ref.
-    run(&r, &["switch", "-q", "feat/odd-name.v2"]).unwrap();
-    run(&r, &["branch", "-q", "-D", "main"]).unwrap();
-    let err = guide(&r, "cat", branch("refs/heads/main")).unwrap_err();
-    assert!(err.contains("doesn't exist"), "{err}");
-    assert!(guide(&r, "cat", branch("main")).is_err());
-    assert!(guide(&r, "cat", branch("refs/heads/--help")).is_err());
-}
-
-#[test]
 fn guide_agents_that_ignore_stdin_flood_stdout_or_print_garbage() {
     let sb = Sandbox::new("guide-agents");
     let r = sb.path("r");

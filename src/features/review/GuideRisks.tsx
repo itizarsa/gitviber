@@ -18,10 +18,8 @@ interface Props {
   risks: Risk[] | null;
   /** The answer as kept, for its raw text, who wrote it and when. */
   saved: { text: string; program: string; at: number };
-  /** The commit it read; null for uncommitted changes. */
-  commit: string | null;
-  /** The change has moved since the risks were found. */
-  outdated: boolean;
+  /** The commit it read. */
+  commit: string;
   running: boolean;
   onFind: () => void;
   /** Scrolls to the risk's file in the guide. */
@@ -31,7 +29,7 @@ interface Props {
 }
 
 /** Find Risks' answer: the risks most severe first, each with its place and its way to the agent. */
-export function GuideRisks({ risks, saved, commit, outdated, running, onFind, onGo, action }: Props) {
+export function GuideRisks({ risks, saved, commit, running, onFind, onGo, action }: Props) {
   return (
     <section aria-labelledby="guide-risks" className="mb-6 rounded-lg border border-border p-3">
       <div className="mb-2 flex items-center gap-2">
@@ -41,12 +39,8 @@ export function GuideRisks({ risks, saved, commit, outdated, running, onFind, on
         </h2>
         <span className="min-w-0 flex-1 truncate text-[12px] text-muted-foreground">
           · found by {saved.program}
-          {commit && (
-            <>
-              {" "}
-              at <span className="font-mono">{commit.slice(0, 7)}</span>
-            </>
-          )}
+          {" "}
+          at <span className="font-mono">{commit.slice(0, 7)}</span>
           , {relativeTime(saved.at / 1000)}
         </span>
         {!running && (
@@ -55,11 +49,6 @@ export function GuideRisks({ risks, saved, commit, outdated, running, onFind, on
           </Button>
         )}
       </div>
-      {outdated && !running && (
-        <Notice icon={<TriangleAlert />} className="text-modified">
-          Outdated: the change has moved since these were found. Find again to check where it is now.
-        </Notice>
-      )}
       {!risks ? (
         <>
           <Notice icon={<TriangleAlert />}>The answer wasn't in the shape asked for; here it is as written.</Notice>

@@ -22,7 +22,7 @@ const SECTIONS = [
   { id: "terminal", label: "Terminal", icon: SquareTerminal, group: "Workspace" },
   { id: "git", label: "Git", icon: GitBranch, group: "Git" },
   { id: "commit", label: "Agent", icon: Sparkles, group: "Git" },
-  { id: "review", label: "Guided Review", icon: ScanSearch, group: "Git" },
+  { id: "review", label: "Explain Commit", icon: ScanSearch, group: "Git" },
 ] as const;
 export type Section = (typeof SECTIONS)[number]["id"];
 const GROUPS = [...new Set(SECTIONS.map((s) => s.group))];

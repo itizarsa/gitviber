@@ -50,7 +50,6 @@ import { stackedView } from "@/features/viewer/StackedFiles";
 import { openEdits } from "@/lib/editor/edits";
 import { openNotes, useNoteCheck } from "@/lib/review/noteStore";
 import { copyNotes, pendingNotes, sendNotes } from "@/features/review/ReviewNotes";
-import { openGuide } from "@/features/review/guides";
 
 // The sidebar's views, in its tab order. Changes and History are the git panel; Explorer and Search the explorer.
 const VIEWS = ["explorer", "search", "changes", "history"] as const;
@@ -297,8 +296,6 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
     "review.nextFile": () => step(1),
     "review.prevFile": () => step(-1),
     "review.branch": startReview,
-    // Nested repositories aside, as the Changes list leaves them.
-    "review.guideUncommitted": status && uncommitted.length ? () => openGuide({ kind: "guide", of: "changes" }, status, open) : undefined,
     "review.openAll": status?.unstaged.length ? () => openAll("unstaged") : undefined,
     "review.openAllStaged": status?.staged.length ? () => openAll("staged") : undefined,
     "review.openAllBranch": reviewing && branchReview.rows.length ? () => openAll("branch") : undefined,
@@ -507,7 +504,6 @@ export function Workspace({ root, main, recent, onOpenRepo, onForgetRepo, onLoca
                         viewed={viewed}
                         setViewed={setViewed}
                         onBase={setReview}
-                        onGuide={(base) => openGuide({ kind: "guide", of: "branch", base, label: shortRef(base) }, status, open)}
                         onClose={() => setReview(null)}
                       />
                     )}

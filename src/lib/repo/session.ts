@@ -43,6 +43,8 @@ const put = (key: string, root: string, value: unknown) => putRecent(key, root, 
 
 /** Tabs of features this fork removed: an upstream build's saved window may still hold them. */
 const GONE_KINDS = ["browser", "vault", "pull", "issue"];
+/** Guided reviews this fork removed (a PR's, a branch's, the uncommitted changes'): only Explain's commit and commits stay. */
+const GONE_GUIDES = ["pull", "branch", "changes"];
 
 export function loadWorkspace(root: string): WorkspaceSnapshot | null {
   const s = all(KEY)[root] as WorkspaceSnapshot | undefined;
@@ -54,7 +56,7 @@ export function loadWorkspace(root: string): WorkspaceSnapshot | null {
       // The key doesn't read a comparison's sides, but its tab and screen do.
       if (sel.kind === "compare" && !(isComparePoint(sel.base) && isComparePoint(sel.head))) return null;
       // Kinds of tab this build no longer has, saved by an older one.
-      if (GONE_KINDS.includes(sel.kind as string) || (sel.kind === "guide" && (sel.of as string) === "pull")) return null;
+      if (GONE_KINDS.includes(sel.kind as string) || (sel.kind === "guide" && GONE_GUIDES.includes(sel.of as string))) return null;
       return selectionKey(sel);
     } catch {
       return null;

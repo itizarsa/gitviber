@@ -26,6 +26,7 @@ Screenshots of the result are in [`docs/fork-plan/after/`](docs/fork-plan/after/
 | Remove Apply Patch from Clipboard | Done, along with the clipboard read only it used. |
 | Remove Undo History, "all should go" | The undo/redo buttons, history, ⌘Z/⇧⌘Z, toast Undo and the journal behind them. **Kept on purpose:** what a discard, restore or revert overwrites is still copied to the Trash first (`src-tauri/src/backup.rs`). "Undo commit" in History is a git soft reset, not the journal, so it stays. |
 | Homebrew tap | The in-app updater is removed (it pointed at upstream's releases). The cask template installs from `itizarsa/gitviber`, sets `auto_updates false`, and clears quarantine for an unnotarized build. `homebrew.yml` commits to `itizarsa/homebrew-tap`. |
+| Remove Guided Review | The ✦ buttons in Changes and Branch Review, the "Guided Review of Uncommitted Changes" command, the branch and uncommitted-changes guides, and the snapshot and changed-since check behind them (`git/snapshot.rs`, `changes_stamp`). **Kept:** Explain Commit (one commit or several), with Find Risks and Send to Agent; its settings page is now **Explain Commit**. Saved guided-review tabs are dropped on restore. |
 
 Older saved windows can hold tabs this fork no longer has (browser, vault, PR, issue, PR guided
 review). They're dropped on restore instead of crashing.

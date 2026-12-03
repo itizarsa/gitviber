@@ -7,7 +7,7 @@ import { getSettings } from "@/lib/settings";
 import { asPrompt, startAgentWith } from "@/lib/terminal/handoff";
 
 /**
- * A guided review's section, risk or whole change handed to the user's agent CLI in the
+ * An explanation's section, risk or whole change handed to the user's agent CLI in the
  * worktree's terminal, for their own questions there: as a paste would put it, in a new Claude Code
  * session's prompt box (handoff.rs). Another CLI gets it on the
  * clipboard, as it has no way in at start.

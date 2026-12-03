@@ -8,7 +8,6 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
 
 /// Past this a patch isn't copied or applied: a clipboard that large is a mistake.
 pub const MAX_BYTES: usize = 10 << 20;
@@ -265,38 +264,6 @@ impl Scratch {
         match (lines.next(), lines.next()) {
             (Some(a), Some(b)) => Ok((a, b)),
             _ => Err("git didn't say where its folder is".into()),
-        }
-    }
-
-    /// Ours that a killed run left in the git dir (each copy as big as the index), once older
-    /// than any run could still be using and its process is gone: a copy keeps the index's
-    /// time, which can be hours back while a run still reads it.
-    pub(crate) fn sweep(repo: &Path, age: Duration) {
-        let Ok((_, dir)) = Self::paths(repo, "index", ".") else {
-            return;
-        };
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for e in entries.flatten() {
-            let name = e.file_name();
-            let name = name.to_string_lossy();
-            let Some((_, rest)) = name.split_once(".gitviber.") else {
-                continue;
-            };
-            let running = rest
-                .split('.')
-                .next()
-                .and_then(|pid| pid.parse::<u32>().ok())
-                .is_some_and(crate::git::process_alive);
-            let old = || {
-                e.metadata()
-                    .and_then(|m| m.modified())
-                    .is_ok_and(|t| t.elapsed().is_ok_and(|a| a > age))
-            };
-            if !running && old() {
-                let _ = std::fs::remove_file(e.path());
-            }
         }
     }
 
